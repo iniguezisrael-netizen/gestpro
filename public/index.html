@@ -8375,7 +8375,7 @@ function verVenta(id, folioParam) {
       if (vt.archivado) return [];
       const _saldoVt = (vt.total||0) - (vt.anticipo||0);
       if (can(['admin'])) return [{ label: '📁', cls: 'btn-outline btn-sm', title:'Archivar', style:'color:#475569', action: () => { closeModal(); setTimeout(() => archivarVenta(vt.id), 150); } }];
-      if (can(['secretaria']) && (vt.saldo||0) <= 0 && vt.estado === 'Entregado') return [{ label: '📁', cls: 'btn-outline btn-sm', title:'Archivar', style:'color:#475569', action: () => { closeModal(); setTimeout(() => archivarVenta(vt.id, { skipCobranza: true }), 150); } }];
+      if (can(['secretaria']) && (vt.saldo||0) < 0.01 && vt.estado === 'Entregado') return [{ label: '📁', cls: 'btn-outline btn-sm', title:'Archivar', style:'color:#475569', action: () => { closeModal(); setTimeout(() => archivarVenta(vt.id, { skipCobranza: true }), 150); } }];
       return [];
     })(),
     { label:'📅', cls:'btn-outline btn-sm', title:'Agendar cita', action:()=>{ closeModal(); setTimeout(()=>openAgendaModal(null,{cliente:vt.cliente,telefono:vt.telefono||'',pedido:vt.folioPedido||(vt.esPedido?`PED-${String(vt.id).padStart(5,'0')}`:'')}),150); } },
@@ -9030,8 +9030,8 @@ function registrarPago(id, folio) {
       const recibidoPor = session.nombre || '';
       vt.pagos.push({ monto, fecha, hora, nota, recibidoPor, formaPago, cajaMovId, cajaUsuario });
       const nuevoIdx = vt.pagos.length - 1;
-      vt.anticipo = vt.pagos.reduce((s,p) => s + p.monto, 0);
-      vt.saldo    = Math.max(0, vt.total - vt.anticipo);
+      vt.anticipo = round2(vt.pagos.reduce((s,p) => s + p.monto, 0));
+      vt.saldo    = round2(Math.max(0, vt.total - vt.anticipo));
       if (vt.saldo === 0) {
         if (vt.estado !== 'Entregado') vt.estado = 'Pagada';
         const _ci = (db.consignacion||[]).find(c => String(c.ventaId) === String(vt.id));
@@ -9105,8 +9105,8 @@ function _aplicarEliminarPago(id, idx) {
   }
 
   vt.pagos.splice(idx, 1);
-  vt.anticipo = vt.pagos.reduce((s,p) => s + p.monto, 0);
-  vt.saldo    = Math.max(0, vt.total - vt.anticipo);
+  vt.anticipo = round2(vt.pagos.reduce((s,p) => s + p.monto, 0));
+  vt.saldo    = round2(Math.max(0, vt.total - vt.anticipo));
   if (vt.saldo > 0 && vt.estado === 'Pagada') vt.estado = 'Pendiente';
   { const _vtLive = (db.ventas||[]).find(v => String(v.id) === String(vt.id));
     if (_vtLive && _vtLive !== vt) Object.assign(_vtLive, vt);
@@ -15390,7 +15390,7 @@ function cobranzaAbonado(c) {
   return (c.abonos||[]).reduce((s,a)=>s+a.monto,0);
 }
 function cobranzaSaldo(c) {
-  return (c.total||0) - cobranzaAbonado(c);
+  return round2((c.total||0) - cobranzaAbonado(c));
 }
 function renderCobranza() {
   const el = document.getElementById('page-cobranza');
@@ -15788,8 +15788,8 @@ function registrarAbonoCobranza(id) {
       vt.pagos = vt.pagos || [];
       const cajaMovId = caja ? sid() : null;
       vt.pagos.push({ monto, fecha, hora, nota, recibidoPor: session.nombre, formaPago, cajaMovId, cajaUsuario: cajaMovId ? session.nombre : null });
-      vt.anticipo = vt.pagos.reduce((s,p) => s + p.monto, 0);
-      vt.saldo    = Math.max(0, vt.total - vt.anticipo);
+      vt.anticipo = round2(vt.pagos.reduce((s,p) => s + p.monto, 0));
+      vt.saldo    = round2(Math.max(0, vt.total - vt.anticipo));
       if (vt.saldo === 0) {
         if (vt.estado !== 'Entregado') vt.estado = 'Pagada';
         // Marcar consignación vinculada como Vendido
