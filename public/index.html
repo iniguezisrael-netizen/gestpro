@@ -14461,14 +14461,6 @@ function renderFacturas() {
         if (_prevFiltros[k]) _hayFiltro = true;
       }
     });
-    if (!_hayFiltro) {
-      // Auto-seleccionar mes y año actual si no había filtro previo
-      const _hoyAuto = new Date();
-      const _elMes = document.getElementById('f-mes');
-      const _elAnio = document.getElementById('f-anio');
-      if (_elMes) _elMes.value = String(_hoyAuto.getMonth() + 1).padStart(2, '0');
-      if (_elAnio) _elAnio.value = String(_hoyAuto.getFullYear());
-    }
     filtrarFacturas(false);
   }, 0);
 }
