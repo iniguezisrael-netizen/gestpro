@@ -1666,6 +1666,7 @@ async function _rtdbSaveFactura(f) {
   try {
     await rtdb.ref('db/facturas/' + String(f.id)).set(f);
     rtdb.ref('db/_ver/facturas').set(Date.now()).catch(() => {});
+    rtdb.ref('db/facturas_meta/'+String(f.id)).set(_metaDeFactura(f)).catch(()=>{});
   } catch(e) { console.warn('[rtdb-factura-save]', e); }
 }
 async function _rtdbDeleteFactura(id) {
@@ -1673,12 +1674,57 @@ async function _rtdbDeleteFactura(id) {
   try {
     await rtdb.ref('db/facturas/' + String(id)).remove();
     rtdb.ref('db/_ver/facturas').set(Date.now()).catch(() => {});
+    rtdb.ref('db/facturas_meta/'+String(id)).remove().catch(()=>{});
   } catch(e) { console.warn('[rtdb-factura-del]', e); }
 }
 function _mergeFacturasEnMemoria(items) {
   if (!items || !items.length) return;
   const ids = new Set((db.facturas || []).map(f => String(f.id)));
   items.forEach(f => { if (f && f.id != null && !ids.has(String(f.id))) db.facturas.push(f); });
+}
+// ── Índice liviano para búsqueda global (sin xmlB64/pdfB64) ──
+function _metaDeFactura(f) {
+  if (!f || f.id == null) return null;
+  return {id:f.id,serie:f.serie||'',folio:f.folio||'',fecha:f.fecha||'',
+    receptor:f.receptor||'',rfcReceptor:f.rfcReceptor||'',total:f.total||0,
+    tieneXml:!!f.tieneXml,tienePdf:!!f.tienePdf,uuid:f.uuid||'',nombreArchivo:f.nombreArchivo||''};
+}
+async function _migrarMetaDesdeLocalStorage() {
+  if (!rtdb || !RTDB_DUAL_WRITE) return;
+  const _upd = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || !k.startsWith('gp_fac_')) continue;
+    try { (JSON.parse(localStorage.getItem(k)||'[]')||[]).forEach(f=>{ if(f&&f.id!=null)_upd['db/facturas_meta/'+String(f.id)]=_metaDeFactura(f); }); } catch(_){}
+  }
+  try { const gp=load('gp_facturas'); if(Array.isArray(gp))gp.forEach(f=>{if(f&&f.id!=null)_upd['db/facturas_meta/'+String(f.id)]=_metaDeFactura(f);}); } catch(_){}
+  if (Object.keys(_upd).length) await rtdb.ref().update(_upd).catch(()=>{});
+}
+async function _cargarFacturasMeta() {
+  if (!rtdb || !RTDB_DUAL_WRITE) return;
+  if (window._factMetaCargado) return;
+  window._factMetaCargado = true;
+  try {
+    const _verLocal = parseInt(localStorage.getItem('gp_meta_ver')||'0',10);
+    const _verSnap  = await rtdb.ref('db/_ver/facturas').once('value');
+    const _verRTDB  = _verSnap.exists() ? (_verSnap.val()||0) : 0;
+    if (_verLocal && _verLocal >= _verRTDB) {
+      try { const _c=JSON.parse(localStorage.getItem('gp_facturas_meta')||'null'); if(_c&&_c.length){window._facturasMeta=_c;return;} } catch(_){}
+    }
+    const _snap = await rtdb.ref('db/facturas_meta').once('value');
+    if (_snap.exists()) {
+      window._facturasMeta = Object.values(_snap.val()).filter(x=>x&&x.id!=null);
+      try { localStorage.setItem('gp_facturas_meta',JSON.stringify(window._facturasMeta)); localStorage.setItem('gp_meta_ver',String(_verRTDB)); } catch(_){}
+    } else {
+      window._facturasMeta = [];
+      await _migrarMetaDesdeLocalStorage();
+      const _snap2 = await rtdb.ref('db/facturas_meta').once('value');
+      if (_snap2.exists()) {
+        window._facturasMeta = Object.values(_snap2.val()).filter(x=>x&&x.id!=null);
+        try { localStorage.setItem('gp_facturas_meta',JSON.stringify(window._facturasMeta)); localStorage.setItem('gp_meta_ver',String(_verRTDB)); } catch(_){}
+      }
+    }
+  } catch(e) { console.warn('[_cargarFacturasMeta]',e); window._facturasMeta=window._facturasMeta||[]; }
 }
 async function _cargarFacturasPeriodo(anio, mes) {
   if (!rtdb || !RTDB_DUAL_WRITE) return;
@@ -1706,6 +1752,16 @@ async function _cargarFacturasPeriodo(anio, mes) {
     const _snap = await rtdb.ref('db/facturas').orderByChild('fecha').startAt(_start).endAt(_end).once('value');
     const _items = _snap.exists() ? Object.values(_snap.val()).filter(x => x && x.id != null) : [];
     _mergeFacturasEnMemoria(_items);
+    if (window._facturasMeta !== undefined && _items.length) {
+      const _mids = new Set((window._facturasMeta||[]).map(m=>String(m.id)));
+      const _nuevas = _items.filter(f=>!_mids.has(String(f.id)));
+      _nuevas.forEach(f=>{ const _m=_metaDeFactura(f); if(_m) window._facturasMeta.push(_m); });
+      if (_nuevas.length && rtdb && RTDB_DUAL_WRITE) {
+        const _upd={}; _nuevas.forEach(f=>{const _m=_metaDeFactura(f);if(_m)_upd['db/facturas_meta/'+String(f.id)]=_m;});
+        rtdb.ref().update(_upd).catch(()=>{});
+        try { localStorage.setItem('gp_facturas_meta',JSON.stringify(window._facturasMeta)); } catch(_){}
+      }
+    }
     if (!_esActual) {
       try { localStorage.setItem('gp_fac_' + _periodoKey, JSON.stringify(_items)); } catch(_) {}
     } else {
@@ -14369,6 +14425,28 @@ function renderFacturas() {
   // Guardar las funciones de filtrado para poder llamarlas desde los inputs
   window._htmlTablaFacturas = htmlTabla;
   window._filtrarListaFacturas = _filtrarLista;
+  window._htmlTablaFacturasMeta = function(termino) {
+    const _t = (termino||'').toLowerCase().replace(/\s+/g,'');
+    const _res = (window._facturasMeta||[]).filter(f=>{
+      const _h=((f.serie||'')+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+(f.uuid||'')+' '+(f.nombreArchivo||'')).toLowerCase();
+      return _h.includes(_t)||_h.replace(/\s+/g,'').includes(_t);
+    }).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
+    if (!_res.length) return '<tr><td colspan="7" style="text-align:center;padding:40px 16px;color:#94a3b8;font-size:0.85rem">🔍 Sin resultados en ningún período</td></tr>';
+    return _res.map(f=>{
+      const _anio=f.fecha?f.fecha.substring(0,4):''; const _mes=f.fecha?f.fecha.substring(5,7):'';
+      const _meses=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+      const _mLabel=_anio&&_mes?' '+(_meses[parseInt(_mes,10)-1]||_mes)+' '+_anio:'';
+      return '<tr>'
+        +'<td>'+esc((f.serie||'')+(f.folio||'-'))+'</td>'
+        +'<td>'+(f.fecha?f.fecha.substring(0,10):'-')+'</td>'
+        +'<td>'+esc(f.receptor||'-')+'</td>'
+        +'<td>'+esc(f.rfcReceptor||'-')+'</td>'
+        +'<td style="text-align:right">$'+fmt(+f.total||0)+'</td>'
+        +'<td>'+(f.tieneXml?'<span style="color:#22c55e;font-size:0.75rem">XML</span>':'')+(f.tienePdf?' <span style="color:#3b82f6;font-size:0.75rem">PDF</span>':'')+'</td>'
+        +'<td><button onclick="(function(){var em=document.getElementById(\'f-mes\');var ea=document.getElementById(\'f-anio\');if(em)em.value=\''+_mes+'\';if(ea)ea.value=\''+_anio+'\';filtrarFacturas(true);})()" style="font-size:0.75rem;padding:3px 8px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer">📅'+_mLabel+'</button></td>'
+        +'</tr>';
+    }).join('');
+  };
   // Restaurar estado de filtros que había antes de reconstruir el DOM
   setTimeout(() => {
     const _mapRe = {nombre:'f-nombre',folio:'f-folio',mes:'f-mes',anio:'f-anio',rfc:'f-rfc',tipo:'f-tipo',archivos:'f-archivos'};
@@ -15000,6 +15078,7 @@ async function _sincronizarFacturas() {
   if (!FIREBASE_ENABLED || !rtdb || !RTDB_DUAL_WRITE) return;
   if (window._facturasSyncDone) return;
   window._facturasSyncDone = true;
+  _cargarFacturasMeta().catch(()=>{}); // índice liviano en paralelo, para búsqueda global
   if ((db.facturas || []).length > 0) return; // ya cargado desde gp_facturas (localStorage)
   // Cargar solo mes actual por defecto
   const _hoyS = new Date();
@@ -15065,6 +15144,11 @@ function filtrarFacturas(resetPage, _desdeTexto) {
   if (!window._pgState) window._pgState = {};
   if (resetPage !== false) window._pgState['facturas'] = 0;
   const tbody = document.getElementById('tbody-facturas');
+  // Búsqueda global sin mes → usar índice liviano (sin cargar períodos)
+  if (filtro.nombre && !filtro.mes && window._factMetaCargado && window._htmlTablaFacturasMeta) {
+    if (tbody) tbody.innerHTML = window._htmlTablaFacturasMeta(filtro.nombre);
+    return;
+  }
   // Si hay mes+año seleccionados, cargar ese período si no está en memoria aún
   if (filtro.mes && filtro.anio) {
     const _pk = filtro.anio + '_' + filtro.mes;
