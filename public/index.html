@@ -1710,19 +1710,24 @@ async function _cargarFacturasMeta() {
     const _verSnap  = await rtdb.ref('db/_ver/facturas').once('value');
     const _verRTDB  = _verSnap.exists() ? (_verSnap.val()||0) : 0;
     if (_verLocal && _verLocal >= _verRTDB) {
-      try { const _c=JSON.parse(localStorage.getItem('gp_facturas_meta')||'null'); if(_c&&_c.length){window._facturasMeta=_c;return;} } catch(_){}
+      try { const _c=JSON.parse(localStorage.getItem('gp_facturas_meta_v2')||'null'); if(_c&&_c.length&&_c[0].xmlUrl!==undefined){window._facturasMeta=_c;return;} } catch(_){}
     }
     const _snap = await rtdb.ref('db/facturas_meta').once('value');
     if (_snap.exists()) {
       window._facturasMeta = Object.values(_snap.val()).filter(x=>x&&x.id!=null);
-      try { localStorage.setItem('gp_facturas_meta',JSON.stringify(window._facturasMeta)); localStorage.setItem('gp_meta_ver',String(_verRTDB)); } catch(_){}
+      // Si los registros no tienen xmlUrl, re-migrar para agregar URLs
+      const _necesitaUrls = window._facturasMeta.some(m=>m.xmlUrl===undefined);
+      if (_necesitaUrls) await _migrarMetaDesdeLocalStorage();
+      const _snap3 = _necesitaUrls ? await rtdb.ref('db/facturas_meta').once('value') : _snap;
+      if (_snap3.exists()) window._facturasMeta = Object.values(_snap3.val()).filter(x=>x&&x.id!=null);
+      try { localStorage.setItem('gp_facturas_meta_v2',JSON.stringify(window._facturasMeta)); localStorage.setItem('gp_meta_ver',String(_verRTDB)); } catch(_){}
     } else {
       window._facturasMeta = [];
       await _migrarMetaDesdeLocalStorage();
       const _snap2 = await rtdb.ref('db/facturas_meta').once('value');
       if (_snap2.exists()) {
         window._facturasMeta = Object.values(_snap2.val()).filter(x=>x&&x.id!=null);
-        try { localStorage.setItem('gp_facturas_meta',JSON.stringify(window._facturasMeta)); localStorage.setItem('gp_meta_ver',String(_verRTDB)); } catch(_){}
+        try { localStorage.setItem('gp_facturas_meta_v2',JSON.stringify(window._facturasMeta)); localStorage.setItem('gp_meta_ver',String(_verRTDB)); } catch(_){}
       }
     }
   } catch(e) { console.warn('[_cargarFacturasMeta]',e); window._facturasMeta=window._facturasMeta||[]; }
