@@ -1715,11 +1715,15 @@ async function _cargarFacturasMeta() {
     const _snap = await rtdb.ref('db/facturas_meta').once('value');
     if (_snap.exists()) {
       window._facturasMeta = Object.values(_snap.val()).filter(x=>x&&x.id!=null);
-      // Si los registros no tienen xmlUrl, re-migrar para agregar URLs
-      const _necesitaUrls = window._facturasMeta.some(m=>m.xmlUrl===undefined);
-      if (_necesitaUrls) await _migrarMetaDesdeLocalStorage();
-      const _snap3 = _necesitaUrls ? await rtdb.ref('db/facturas_meta').once('value') : _snap;
-      if (_snap3.exists()) window._facturasMeta = Object.values(_snap3.val()).filter(x=>x&&x.id!=null);
+      // Si los registros no tienen xmlUrl, re-migrar desde localStorage (sin releer RTDB)
+      if (window._facturasMeta.some(m=>m.xmlUrl===undefined)) {
+        await _migrarMetaDesdeLocalStorage();
+        // Reconstruir en memoria desde localStorage (ya que _migrarMeta solo escribe a RTDB)
+        const _mMap={}; window._facturasMeta.forEach(m=>{_mMap[String(m.id)]=m;});
+        for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||!k.startsWith('gp_fac_'))continue;try{(JSON.parse(localStorage.getItem(k)||'[]')||[]).forEach(f=>{if(f&&f.id!=null&&_mMap[String(f.id)]){_mMap[String(f.id)].xmlUrl=f.xmlUrl||'';_mMap[String(f.id)].pdfUrl=f.pdfUrl||'';}});}catch(_){}}
+        try{const gp=load('gp_facturas');if(Array.isArray(gp))gp.forEach(f=>{if(f&&f.id!=null&&_mMap[String(f.id)]){_mMap[String(f.id)].xmlUrl=f.xmlUrl||'';_mMap[String(f.id)].pdfUrl=f.pdfUrl||'';}});}catch(_){}
+        window._facturasMeta = Object.values(_mMap);
+      }
       try { localStorage.setItem('gp_facturas_meta_v2',JSON.stringify(window._facturasMeta)); localStorage.setItem('gp_meta_ver',String(_verRTDB)); } catch(_){}
     } else {
       window._facturasMeta = [];
