@@ -14425,13 +14425,12 @@ function renderFacturas() {
   // Guardar las funciones de filtrado para poder llamarlas desde los inputs
   window._htmlTablaFacturas = htmlTabla;
   window._filtrarListaFacturas = _filtrarLista;
-  window._htmlTablaFacturasMeta = function(termino, mesFiltro, anioFiltro) {
+  window._htmlTablaFacturasMeta = function(termino, anioFiltro) {
     const _t = (termino||'').toLowerCase().replace(/\s+/g,'');
     let _res = (window._facturasMeta||[]).filter(f=>{
       const _h=((f.serie||'')+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+(f.uuid||'')+' '+(f.nombreArchivo||'')).toLowerCase();
       return _h.includes(_t)||_h.replace(/\s+/g,'').includes(_t);
     });
-    if (mesFiltro) _res = _res.filter(f=>f.fecha && f.fecha.substring(5,7)===mesFiltro);
     if (anioFiltro) _res = _res.filter(f=>f.fecha && f.fecha.substring(0,4)===anioFiltro);
     _res = _res.sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
     if (!_res.length) return '<tr><td colspan="7" style="text-align:center;padding:40px 16px;color:#94a3b8;font-size:0.85rem">🔍 Sin resultados en ningún período</td></tr>';
@@ -15147,9 +15146,9 @@ function filtrarFacturas(resetPage, _desdeTexto) {
   if (!window._pgState) window._pgState = {};
   if (resetPage !== false) window._pgState['facturas'] = 0;
   const tbody = document.getElementById('tbody-facturas');
-  // Búsqueda global → solo cuando mes y año están en 'Todos' (vacíos)
-  if (filtro.nombre && !filtro.mes && !filtro.anio && window._factMetaCargado && window._htmlTablaFacturasMeta) {
-    if (tbody) tbody.innerHTML = window._htmlTablaFacturasMeta(filtro.nombre);
+  // Búsqueda global → cuando no hay mes seleccionado (año es opcional, filtra dentro)
+  if (filtro.nombre && !filtro.mes && window._factMetaCargado && window._htmlTablaFacturasMeta) {
+    if (tbody) tbody.innerHTML = window._htmlTablaFacturasMeta(filtro.nombre, filtro.anio);
     return;
   }
   // Si hay mes+año seleccionados, cargar ese período si no está en memoria aún
