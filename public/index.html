@@ -1687,7 +1687,8 @@ function _metaDeFactura(f) {
   if (!f || f.id == null) return null;
   return {id:f.id,serie:f.serie||'',folio:f.folio||'',fecha:f.fecha||'',
     receptor:f.receptor||'',rfcReceptor:f.rfcReceptor||'',total:f.total||0,
-    tieneXml:!!f.tieneXml,tienePdf:!!f.tienePdf,uuid:f.uuid||'',nombreArchivo:f.nombreArchivo||''};
+    tieneXml:!!f.tieneXml,tienePdf:!!f.tienePdf,uuid:f.uuid||'',nombreArchivo:f.nombreArchivo||'',
+    xmlUrl:f.xmlUrl||'',pdfUrl:f.pdfUrl||''};
 }
 async function _migrarMetaDesdeLocalStorage() {
   if (!rtdb || !RTDB_DUAL_WRITE) return;
@@ -14444,7 +14445,7 @@ function renderFacturas() {
         +'<td>'+esc(f.receptor||'-')+'</td>'
         +'<td>'+esc(f.rfcReceptor||'-')+'</td>'
         +'<td style="text-align:right">$'+fmt(+f.total||0)+'</td>'
-        +'<td>'+(f.tieneXml?'<span style="color:#22c55e;font-size:0.75rem">XML</span>':'')+(f.tienePdf?' <span style="color:#3b82f6;font-size:0.75rem">PDF</span>':'')+'</td>'
+        +'<td>'+(f.tieneXml&&f.xmlUrl?'<a href="'+f.xmlUrl+'" target="_blank" style="color:#22c55e;font-size:0.75rem;text-decoration:none;cursor:pointer" title="Descargar XML">⬇ XML</a>':(f.tieneXml?'<span style="color:#22c55e;font-size:0.75rem">XML</span>':''))+(f.tienePdf&&f.pdfUrl?' <a href="'+f.pdfUrl+'" target="_blank" style="color:#3b82f6;font-size:0.75rem;text-decoration:none;cursor:pointer" title="Ver PDF">⬇ PDF</a>':(f.tienePdf?' <span style="color:#3b82f6;font-size:0.75rem">PDF</span>':''))+'</td>'
         +'<td><button onclick="(function(){var em=document.getElementById(\'f-mes\');var ea=document.getElementById(\'f-anio\');if(em)em.value=\''+_mes+'\';if(ea)ea.value=\''+_anio+'\';filtrarFacturas(true);})()" style="font-size:0.75rem;padding:3px 8px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer">📅'+_mLabel+'</button></td>'
         +'</tr>';
     }).join('');
