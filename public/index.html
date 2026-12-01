@@ -8516,26 +8516,43 @@ function _fijarPrecioVenta(id) {
         if (window._serverSnapshot?.cobranza) delete window._serverSnapshot.cobranza[String(_cob.id)];
         if (FIREBASE_ENABLED && firestore) firestore.collection('cobranza').doc(String(_cob.id)).update({ total: _finalTotal }).catch(()=>{});
       } else if (vt.estado === 'Entregado' && vt.saldo > 0.01) {
-        // La venta ya estaba Entregada sin precio fijado — crear entrada en cobranza ahora
-        const _cobId = sid();
-        const _creditoDias = vtCreditoAutorizado(vt) ? '15 dias' : '';
-        db.cobranza = db.cobranza || [];
-        const _nuevaCob = {
-          id: _cobId, cliente: vt.cliente,
-          encargado: vt.usuario || session.nombre, tel: '',
-          pedido: vt.folioPedido || ('PED-' + String(vt.id).padStart(5,'0')),
-          folioPedido: vt.folioPedido || '', ventaId: vt.id,
-          fecha: today(), total: _finalTotal, credito: _creditoDias,
-          estado: 'Pendiente', recFecha: '', recNota: '', recHecho: false,
-          abonos: vt.anticipo > 0 ? [{ monto: vt.anticipo, fecha: today(), nota: 'Anticipo del pedido' }] : [],
-        };
-        db.cobranza.push(_nuevaCob);
-        vt.cobranzaId = _cobId;
-        // serverSnapshot NO pre-populado: fsWriteCollection detectará doc nuevo y lo escribirá vía batch
-        if (FIREBASE_ENABLED && firestore) {
-          firestore.collection('cobranza').doc(String(_cobId)).set(_nuevaCob).catch(()=>{});
-          firestore.collection('ventas').doc(String(id)).update({ cobranzaId: _cobId }).catch(()=>{});
-        }
+        // La venta ya estaba Entregada sin precio fijado — crear cobranza solo si no existe ya en Firestore
+        (async () => {
+          let _yaExiste = false;
+          if (FIREBASE_ENABLED && firestore) {
+            const _q = await firestore.collection('cobranza').where('ventaId','==',vt.id).limit(1).get().catch(()=>null);
+            if (_q && !_q.empty) {
+              _yaExiste = true;
+              const _ex = _q.docs[0].data();
+              if (!vt.cobranzaId) {
+                vt.cobranzaId = _ex.id;
+                firestore.collection('ventas').doc(String(id)).update({ cobranzaId: _ex.id }).catch(()=>{});
+              }
+              if (_ex.total !== _finalTotal) firestore.collection('cobranza').doc(String(_ex.id)).update({ total: _finalTotal }).catch(()=>{});
+              if (!(db.cobranza||[]).find(c => c.id === _ex.id)) { db.cobranza = db.cobranza||[]; db.cobranza.push(_ex); }
+            }
+          }
+          if (!_yaExiste) {
+            const _cobId = sid();
+            const _creditoDias = vtCreditoAutorizado(vt) ? '15 dias' : '';
+            db.cobranza = db.cobranza || [];
+            const _nuevaCob = {
+              id: _cobId, cliente: vt.cliente,
+              encargado: vt.usuario || session.nombre, tel: '',
+              pedido: vt.folioPedido || ('PED-' + String(vt.id).padStart(5,'0')),
+              folioPedido: vt.folioPedido || '', ventaId: vt.id,
+              fecha: today(), total: _finalTotal, credito: _creditoDias,
+              estado: 'Pendiente', recFecha: '', recNota: '', recHecho: false,
+              abonos: vt.anticipo > 0 ? [{ monto: vt.anticipo, fecha: today(), nota: 'Anticipo del pedido' }] : [],
+            };
+            db.cobranza.push(_nuevaCob);
+            vt.cobranzaId = _cobId;
+            if (FIREBASE_ENABLED && firestore) {
+              firestore.collection('cobranza').doc(String(_cobId)).set(_nuevaCob).catch(()=>{});
+              firestore.collection('ventas').doc(String(id)).update({ cobranzaId: _cobId }).catch(()=>{});
+            }
+          }
+        })();
       }
       if (window._serverSnapshot?.ventas) delete window._serverSnapshot.ventas[String(id)];
       if (FIREBASE_ENABLED && firestore) {
