@@ -1738,6 +1738,41 @@ async function _cargarFacturasMeta() {
   _migrarConceptosTextoMeta().catch(()=>{});
   } catch(e) { console.warn('[_cargarFacturasMeta]',e); window._facturasMeta=window._facturasMeta||[]; }
 }
+async function _completarMetaAnio(anio) {
+  if (!rtdb || !RTDB_DUAL_WRITE) return;
+  if (!window._factMetaAniosLoaded) window._factMetaAniosLoaded = new Set();
+  const _key = anio || '_todos';
+  if (window._factMetaAniosLoaded.has(_key)) return;
+  window._factMetaAniosLoaded.add(_key);
+  try {
+    let _ref = rtdb.ref('db/facturas');
+    if (anio) _ref = _ref.orderByChild('fecha').startAt(anio+'-01-01').endAt(anio+'-12-31T23:59:59');
+    const _snap = await _ref.once('value');
+    if (!_snap.exists()) return;
+    const _items = Object.values(_snap.val()).filter(x=>x&&x.id!=null);
+    if (!_items.length) return;
+    const _mMap = {};
+    (window._facturasMeta||[]).forEach(m=>{ _mMap[String(m.id)]=m; });
+    const _upd = {};
+    _items.forEach(f=>{
+      if (!_mMap[String(f.id)] || _mMap[String(f.id)].conceptosTexto===undefined) {
+        const _m = _metaDeFactura(f);
+        if (_m) { _mMap[String(f.id)]=_m; _upd['db/facturas_meta/'+String(f.id)]=_m; }
+      }
+    });
+    window._facturasMeta = Object.values(_mMap);
+    if (Object.keys(_upd).length) {
+      rtdb.ref().update(_upd).catch(()=>{});
+      try { localStorage.setItem('gp_facturas_meta_v2',JSON.stringify(window._facturasMeta)); } catch(_){}
+    }
+    // Re-renderizar con los datos nuevos
+    const _tbody = document.getElementById('tbody-facturas');
+    const _fn = document.getElementById('f-nombre')?.value||'';
+    const _ff = document.getElementById('f-folio')?.value||'';
+    const _fa = document.getElementById('f-anio')?.value||'';
+    if (_tbody && window._htmlTablaFacturasMeta) _tbody.innerHTML = window._htmlTablaFacturasMeta(_fn, _fa, _ff);
+  } catch(e) { window._factMetaAniosLoaded.delete(_key); console.warn('[_completarMetaAnio]',e); }
+}
 async function _migrarConceptosTextoMeta() {
   if (!rtdb || !RTDB_DUAL_WRITE) return;
   const _sinConceptos = (window._facturasMeta||[]).filter(m=>m.conceptosTexto===undefined);
@@ -15212,6 +15247,7 @@ function filtrarFacturas(resetPage, _desdeTexto) {
   // Búsqueda global → cuando no hay mes seleccionado (año es opcional, filtra dentro)
   if ((filtro.nombre || filtro.folio) && !filtro.mes && window._factMetaCargado && window._htmlTablaFacturasMeta) {
     if (tbody) tbody.innerHTML = window._htmlTablaFacturasMeta(filtro.nombre, filtro.anio, filtro.folio);
+    _completarMetaAnio(filtro.anio).catch(()=>{});
     return;
   }
   // Si hay mes+año seleccionados, cargar ese período si no está en memoria aún
