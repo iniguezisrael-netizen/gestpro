@@ -1711,7 +1711,7 @@ async function _cargarFacturasMeta() {
     const _verSnap  = await rtdb.ref('db/_ver/facturas').once('value');
     const _verRTDB  = _verSnap.exists() ? (_verSnap.val()||0) : 0;
     if (_verLocal && _verLocal >= _verRTDB) {
-      try { const _c=JSON.parse(localStorage.getItem('gp_facturas_meta_v2')||'null'); if(_c&&_c.length&&_c[0].xmlUrl!==undefined){window._facturasMeta=_c;return;} } catch(_){}
+      try { const _c=JSON.parse(localStorage.getItem('gp_facturas_meta_v2')||'null'); if(_c&&_c.length&&_c[0].xmlUrl!==undefined){window._facturasMeta=_c;_migrarConceptosTextoMeta().catch(()=>{});return;} } catch(_){}
     }
     const _snap = await rtdb.ref('db/facturas_meta').once('value');
     if (_snap.exists()) {
