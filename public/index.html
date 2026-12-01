@@ -6172,6 +6172,7 @@ function _cambiarEstadoVtInline(id, nuevoEstado) {
   // Sincronizar flag de Entrega de Insumos con el estado del pedido
   if (nuevoEstado === 'Entregado') {
     vt.insumosEntregados = true;
+    if (!vt.entregadoEn) vt.entregadoEn = today();
     // Marcar consignación vinculada como Vendido al entregar
     (db.consignacion||[]).filter(ci => String(ci.ventaId) === String(vt.id))
       .forEach(ci => {
@@ -24507,12 +24508,15 @@ function renderEntregaInsumos() {
     return;
   }
   const isAdmin = can(['admin']);
+  const _hoy = Date.now();
   const pendientes = (db.ventas||[]).filter(v => v.estado !== 'Cancelada' && v.estado !== 'Entregado' && !v.archivado).slice().reverse();
-  const entregados = (db.ventas||[]).filter(v => v.estado === 'Entregado' && !v.archivado).slice().reverse();
+  const _entregadosTodos = (db.ventas||[]).filter(v => v.estado === 'Entregado' && !v.archivado).slice().reverse();
+  const _recientes = _entregadosTodos.filter(v => v.entregadoEn && Math.floor((_hoy - new Date(v.entregadoEn).getTime())/86400000) <= 15);
+  const entregados = _entregadosTodos.filter(v => !v.entregadoEn || Math.floor((_hoy - new Date(v.entregadoEn).getTime())/86400000) > 15);
 
-  function filaVenta(v, esEntregado) {
+  function filaVenta(v, esEntregado, esReciente) {
     const empresa = (v.ctEmpresa && v.ctEmpresa !== 'No aplica') ? v.ctEmpresa : '';
-    const clienteTxt = esc(v.cliente||'—') + (empresa ? `<br><span style="font-size:0.78rem;color:#64748b">${esc(empresa)}</span>` : '');
+    const clienteTxt = esc(v.cliente||'—') + (empresa ? `<br><span style="font-size:0.78rem;color:#64748b">${esc(empresa)}</span>` : '') + (esReciente ? `<br><span style="font-size:0.72rem;color:#16a34a;font-weight:600">✅ Entregado</span>` : '');
     const srch = esc(((v.folioPedido||'')+' '+(v.cliente||'')+' '+empresa).toLowerCase());
     const btnAccion = esEntregado
       ? `<button class="btn btn-outline btn-sm" onclick="openEntregaRapidaModal(${v.id},true)" style="white-space:nowrap">🔄 Devolver</button>`
@@ -24546,7 +24550,8 @@ function renderEntregaInsumos() {
           <div class="table-wrap"><table id="tbl-ei-p">
             <tr><th style="white-space:nowrap"># Pedido</th><th>Cliente / Empresa</th><th></th></tr>
             <tr id="ei-hint-p"><td colspan="3" class="td-empty" style="color:#94a3b8;padding:18px">Escribe para buscar un pedido...</td></tr>
-            ${pendientes.map(v => filaVenta(v,false)).join('')}
+            ${_recientes.map(v => filaVenta(v,false,true)).join('')}
+            ${pendientes.map(v => filaVenta(v,false,false)).join('')}
           </table></div>
         </div>
       </div>
