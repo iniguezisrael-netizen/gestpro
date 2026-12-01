@@ -24619,6 +24619,37 @@ function openEiHistorial(ventaId) {
   const v = (db.ventas||[]).find(x => x.id === ventaId);
   if (!v) return;
   const registros = (db.entregaInsumos||[]).filter(ei => ei.pedidoId === ventaId);
+  // ── Resumen agrupado por material ──────────────────────────────────────────
+  const resMap = {};
+  registros.forEach(ei => {
+    (ei.materiales||[]).forEach(m => {
+      const key = (m.descripcion||'').trim().toLowerCase();
+      if (!resMap[key]) resMap[key] = { desc: m.descripcion||'', uni: m.unidad||'', ent: 0, dev: 0, eventos: 0 };
+      if (ei.esDevolucion) resMap[key].dev += (m.cantidad||0);
+      else { resMap[key].ent += (m.cantidad||0); resMap[key].eventos++; }
+    });
+  });
+  const resItems = Object.values(resMap);
+  const resumenHTML = resItems.length ? `
+    <div style="background:var(--bg-alt,#f8fafc);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:14px">
+      <p style="font-size:0.78rem;font-weight:700;color:#475569;margin:0 0 8px">📊 Total acumulado (${registros.length} evento${registros.length!==1?'s':''})</p>
+      <table style="width:100%;font-size:0.82rem;border-collapse:collapse">
+        <tr style="font-size:0.72rem;color:#94a3b8;text-transform:uppercase;letter-spacing:.03em">
+          <th style="text-align:left;padding:2px 6px;font-weight:600">Material</th>
+          <th style="text-align:right;padding:2px 6px;font-weight:600">Entregado</th>
+          <th style="text-align:right;padding:2px 6px;font-weight:600">Devuelto</th>
+          <th style="text-align:right;padding:2px 6px;font-weight:600">Neto</th>
+        </tr>
+        ${resItems.map(r => `<tr style="border-top:1px solid var(--border)">
+          <td style="padding:5px 6px">${esc(r.desc)}${r.eventos>1?` <span style="font-size:0.72rem;color:#94a3b8">(×${r.eventos})</span>`:''}</td>
+          <td style="text-align:right;padding:5px 6px;color:#16a34a;font-weight:600">${r.ent>0?r.ent+' '+esc(r.uni):'—'}</td>
+          <td style="text-align:right;padding:5px 6px;color:#f59e0b">${r.dev>0?r.dev+' '+esc(r.uni):'—'}</td>
+          <td style="text-align:right;padding:5px 6px;font-weight:700;color:${(r.ent-r.dev)>0?'#1e40af':'#dc2626'}">${(r.ent-r.dev)+' '+esc(r.uni)}</td>
+        </tr>`).join('')}
+      </table>
+    </div>
+    <p style="font-size:0.78rem;font-weight:600;color:#64748b;margin-bottom:8px">📋 Detalle por evento</p>` : '';
+
   const filas = registros.length ? registros.slice().reverse().map(ei => {
     const mats = (ei.materiales||[]).map(m => `<li style="margin:2px 0">${esc(m.cantidad+' '+(m.unidad||'')+' '+m.descripcion)}</li>`).join('');
     const tipo = ei.esDevolucion ? '<span style="color:#f59e0b;font-weight:600">🔄 Devolución</span>' : '<span style="color:#16a34a;font-weight:600">📦 Entrega</span>';
