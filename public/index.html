@@ -1688,7 +1688,8 @@ function _metaDeFactura(f) {
   return {id:f.id,serie:f.serie||'',folio:f.folio||'',fecha:f.fecha||'',
     receptor:f.receptor||'',rfcReceptor:f.rfcReceptor||'',total:f.total||0,
     tieneXml:!!f.tieneXml,tienePdf:!!f.tienePdf,uuid:f.uuid||'',nombreArchivo:f.nombreArchivo||'',
-    xmlUrl:f.xmlUrl||'',pdfUrl:f.pdfUrl||''};
+    xmlUrl:f.xmlUrl||'',pdfUrl:f.pdfUrl||'',
+    conceptosTexto:(f.conceptos||[]).map(c=>c.descripcion||'').join(' ')};
 }
 async function _migrarMetaDesdeLocalStorage() {
   if (!rtdb || !RTDB_DUAL_WRITE) return;
@@ -1734,7 +1735,34 @@ async function _cargarFacturasMeta() {
         try { localStorage.setItem('gp_facturas_meta_v2',JSON.stringify(window._facturasMeta)); localStorage.setItem('gp_meta_ver',String(_verRTDB)); } catch(_){}
       }
     }
+  _migrarConceptosTextoMeta().catch(()=>{});
   } catch(e) { console.warn('[_cargarFacturasMeta]',e); window._facturasMeta=window._facturasMeta||[]; }
+}
+async function _migrarConceptosTextoMeta() {
+  if (!rtdb || !RTDB_DUAL_WRITE) return;
+  const _sinConceptos = (window._facturasMeta||[]).filter(m=>m.conceptosTexto===undefined);
+  if (!_sinConceptos.length) return;
+  const _mapa = {};
+  for (let i=0;i<localStorage.length;i++){
+    const k=localStorage.key(i);
+    if(!k||!k.startsWith('gp_fac_'))continue;
+    try{(JSON.parse(localStorage.getItem(k)||'[]')||[]).forEach(f=>{if(f&&f.id!=null)_mapa[String(f.id)]=f;});}catch(_){}
+  }
+  try{const gp=load('gp_facturas');if(Array.isArray(gp))gp.forEach(f=>{if(f&&f.id!=null)_mapa[String(f.id)]=f;});}catch(_){}
+  const _upd={};
+  _sinConceptos.forEach(m=>{
+    const f=_mapa[String(m.id)];
+    if(f){
+      m.conceptosTexto=(f.conceptos||[]).map(c=>c.descripcion||'').join(' ');
+      _upd['db/facturas_meta/'+String(m.id)+'/conceptosTexto']=m.conceptosTexto;
+    } else {
+      m.conceptosTexto=''; // marcar como procesado aunque no tenga datos locales
+    }
+  });
+  if(Object.keys(_upd).length){
+    await rtdb.ref().update(_upd).catch(()=>{});
+  }
+  try{localStorage.setItem('gp_facturas_meta_v2',JSON.stringify(window._facturasMeta));}catch(_){}
 }
 async function _cargarFacturasPeriodo(anio, mes) {
   if (!rtdb || !RTDB_DUAL_WRITE) return;
@@ -14452,11 +14480,19 @@ function renderFacturas() {
   // Guardar las funciones de filtrado para poder llamarlas desde los inputs
   window._htmlTablaFacturas = htmlTabla;
   window._filtrarListaFacturas = _filtrarLista;
-  window._htmlTablaFacturasMeta = function(termino, anioFiltro) {
+  window._htmlTablaFacturasMeta = function(termino, anioFiltro, terminoConcepto) {
     const _t = (termino||'').toLowerCase().replace(/\s+/g,'');
+    const _tc = (terminoConcepto||'').toLowerCase();
     let _res = (window._facturasMeta||[]).filter(f=>{
-      const _h=((f.serie||'')+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+(f.uuid||'')+' '+(f.nombreArchivo||'')).toLowerCase();
-      return _h.includes(_t)||_h.replace(/\s+/g,'').includes(_t);
+      if (_t) {
+        const _h=((f.serie||'')+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+(f.uuid||'')+' '+(f.nombreArchivo||'')).toLowerCase();
+        if (!(_h.includes(_t)||_h.replace(/\s+/g,'').includes(_t))) return false;
+      }
+      if (_tc) {
+        const _hc=(f.conceptosTexto||'').toLowerCase();
+        if (!_hc.includes(_tc)) return false;
+      }
+      return true;
     });
     if (anioFiltro) _res = _res.filter(f=>f.fecha && f.fecha.substring(0,4)===anioFiltro);
     _res = _res.sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
@@ -15174,8 +15210,8 @@ function filtrarFacturas(resetPage, _desdeTexto) {
   if (resetPage !== false) window._pgState['facturas'] = 0;
   const tbody = document.getElementById('tbody-facturas');
   // Búsqueda global → cuando no hay mes seleccionado (año es opcional, filtra dentro)
-  if (filtro.nombre && !filtro.mes && window._factMetaCargado && window._htmlTablaFacturasMeta) {
-    if (tbody) tbody.innerHTML = window._htmlTablaFacturasMeta(filtro.nombre, filtro.anio);
+  if ((filtro.nombre || filtro.folio) && !filtro.mes && window._factMetaCargado && window._htmlTablaFacturasMeta) {
+    if (tbody) tbody.innerHTML = window._htmlTablaFacturasMeta(filtro.nombre, filtro.anio, filtro.folio);
     return;
   }
   // Si hay mes+año seleccionados, cargar ese período si no está en memoria aún
