@@ -24628,7 +24628,7 @@ function openEiHistorial(ventaId) {
   }).join('') : '<p style="color:#94a3b8;text-align:center;padding:20px">Sin registros de entrega para este pedido.</p>';
   const empresa = (v.ctEmpresa && v.ctEmpresa !== 'No aplica') ? ` — ${v.ctEmpresa}` : '';
   showModal(`✏️ Historial — ${esc(v.folioPedido||'#'+v.id)} ${esc(v.cliente||'')}${esc(empresa)}`,
-    `<div style="max-height:60vh;overflow-y:auto;padding-right:4px">${filas}</div>`,
+    `<div style="max-height:60vh;overflow-y:auto;padding-right:4px">${resumenHTML}${filas}</div>`,
     [{ label: '✕ Cerrar', cls: 'btn-secondary btn-sm', action: closeModal }]);
 }
 
@@ -24637,6 +24637,7 @@ function openEntregaRapidaModal(ventaId, soloDevolucion) {
   if (!v) return;
   window._erVentaId = ventaId;
   window._erItems = [];
+  window._erGuardando = false;
   window._erDevolucion = !!soloDevolucion;
   const empresa = (v.ctEmpresa && v.ctEmpresa !== 'No aplica') ? v.ctEmpresa : '';
   showModal(`📦 ${soloDevolucion ? 'Devolución' : 'Entrega'} — ${esc(v.folioPedido||'#'+v.id)}`,
@@ -24821,6 +24822,8 @@ function _erRenderLista() {
 
 function _erGuardar() {
   if (!window._erItems.length) { _info('Agrega al menos un material.'); return; }
+  if (window._erGuardando) return;
+  window._erGuardando = true;
   const ventaId = window._erVentaId;
   const dev = window._erDevolucion;
   const quien = (document.getElementById('er-quien')?.value||'').trim();
