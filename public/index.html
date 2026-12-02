@@ -6678,11 +6678,20 @@ function addVentaItem() {
   const qty = +document.getElementById('vi-qty').value;
   const price = +document.getElementById('vi-price').value;
   const _pcCheck = document.getElementById('v-pendiente-cotizar')?.checked;
-  if (!prod || qty <= 0 || (!_pcCheck && price <= 0)) { _info('Completa producto, cantidad y precio'); return; }
-  ventaItems.push({ producto:prod, cantidad:qty, precio:price });
+  const _gtCheck = document.getElementById('v-garantia')?.checked;
+  if (!prod || qty <= 0 || (!_pcCheck && !_gtCheck && price <= 0)) { _info('Completa producto, cantidad y precio'); return; }
+  const _item = { producto:prod, cantidad:qty, precio:price };
+  if (_pcCheck) _item.pendienteCotizar = true;
+  if (_gtCheck && price === 0) _item.esGarantia = true;
+  ventaItems.push(_item);
   document.getElementById('vi-prod').value='';
   document.getElementById('vi-qty').value=1;
   document.getElementById('vi-price').value='';
+  const _pcEl = document.getElementById('v-pendiente-cotizar');
+  const _gtEl = document.getElementById('v-garantia');
+  if (_pcEl) _pcEl.checked = false;
+  if (_gtEl) _gtEl.checked = false;
+  document.getElementById('venta-total').style.opacity='1';
   updateVentaItems();
 }
 // ── Dropdown con imágenes compartido para búsqueda de inventario ─────────────
@@ -6827,15 +6836,15 @@ function updateVentaItems() {
   if (!list) return;
   list.innerHTML = ventaItems.length ? `<table style="width:100%;font-size:0.85rem;border-collapse:collapse">
     <tr style="background:var(--bg)"><th style="padding:6px">Producto / Concepto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th><th></th></tr>
-    ${ventaItems.map((i,idx) => `<tr style="border-top:1px solid var(--border)">
-      <td style="padding:4px 6px"><input type="text" value="${esc(i.producto)}" style="width:100%;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem" onchange="ventaItems[${idx}].producto=this.value" />${i._consigFolio?`<div style="font-size:0.68rem;color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:3px;padding:1px 5px;margin-top:2px;display:inline-block">📋 ${esc(i._consigFolio)}</div>`:''}</td>
+    ${ventaItems.map((i,idx) => { const _ip=!!i.pendienteCotizar; const _ig=!!i.esGarantia; return `<tr style="border-top:1px solid var(--border)${_ig?';background:#f0fdf4':_ip?';background:#f0f9ff':''}">
+      <td style="padding:4px 6px"><input type="text" value="${esc(i.producto)}" style="width:100%;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem${_ig?';color:#15803d;font-weight:600':_ip?';color:#0369a1;font-weight:600':''}" onchange="ventaItems[${idx}].producto=this.value" />${i._consigFolio?`<div style="font-size:0.68rem;color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:3px;padding:1px 5px;margin-top:2px;display:inline-block">📋 ${esc(i._consigFolio)}</div>`:''}</td>
       <td><input type="number" min="0.01" step="any" value="${i.cantidad}" style="width:60px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem" onchange="_vtItemQty(this,${idx})" />${i.unidad?` <span style="font-size:0.75rem;color:#64748b">${esc(i.unidad)}</span>`:''}</td>
-      <td style="padding:6px;color:#64748b">$${fmt(i.precio)}</td>
-      <td style="padding:6px;font-weight:600">$${fmt(i.cantidad*i.precio)}</td>
+      <td style="padding:6px">${_ig?`<span style="font-weight:700;color:#15803d">🛡️ $0</span>`:_ip?`<span style="font-weight:700;color:#0369a1">Por cotizar</span>`:`<span style="color:#64748b">$${fmt(i.precio)}</span>`}</td>
+      <td style="padding:6px;font-weight:600">${_ig?`<span style="color:#15803d">$0</span>`:_ip?`<span style="color:#0369a1">—</span>`:`$${fmt(i.cantidad*i.precio)}`}</td>
       <td><button onclick="ventaItems.splice(${idx},1);updateVentaItems()" style="background:none;border:none;cursor:pointer;color:var(--danger)">✕</button></td>
-    </tr>`).join('')}
+    </tr>`; }).join('')}
   </table>` : '<p style="color:#94a3b8;font-size:0.85rem">Sin items. Agrega productos arriba.</p>';
-  const subtotalVt = ventaItems.reduce((s, i) => s + i.cantidad * i.precio, 0);
+  const subtotalVt = ventaItems.filter(i=>!i.pendienteCotizar).reduce((s, i) => s + i.cantidad * i.precio, 0);
   const ivaElVt = document.querySelector('input[name="vt-iva"]:checked');
   const ivaModeVt = ivaElVt ? ivaElVt.value : 'neto';
   const tv = document.getElementById('venta-total');
@@ -6858,7 +6867,7 @@ function updateVentaItems() {
 }
 
 function calcSaldoVenta() {
-  const subtotalVt2 = ventaItems.reduce((s, i) => s + i.cantidad * i.precio, 0);
+  const subtotalVt2 = ventaItems.filter(i=>!i.pendienteCotizar).reduce((s, i) => s + i.cantidad * i.precio, 0);
   const ivaElVt2 = document.querySelector('input[name="vt-iva"]:checked');
   const ivaModeVt2 = ivaElVt2 ? ivaElVt2.value : 'neto';
   const total = ivaModeVt2 === 'mas' ? round2(subtotalVt2 * 1.16) : subtotalVt2;
@@ -7228,12 +7237,12 @@ function updateEditPedidoItems() {
   if (!list) return;
   list.innerHTML = ventaItems.length ? `<table style="width:100%;font-size:0.85rem;border-collapse:collapse">
     <tr style="background:var(--bg)"><th style="padding:6px">Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th><th></th></tr>
-    ${ventaItems.map((i,idx) => { const _ip = !!i.pendienteCotizar; return `<tr style="border-top:1px solid var(--border)${_ip?';background:#f0f9ff':''}">
-      <td style="padding:4px 6px"><input value="${esc(i.producto)}" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem${_ip?';color:#0369a1;font-weight:600':''}" onchange="ventaItems[${idx}].producto=this.value" /></td>
+    ${ventaItems.map((i,idx) => { const _ip = !!i.pendienteCotizar; const _ig=!!i.esGarantia; return `<tr style="border-top:1px solid var(--border)${_ig?';background:#f0fdf4':_ip?';background:#f0f9ff':''}">
+      <td style="padding:4px 6px"><input value="${esc(i.producto)}" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem${_ig?';color:#15803d;font-weight:600':_ip?';color:#0369a1;font-weight:600':''}" onchange="ventaItems[${idx}].producto=this.value" /></td>
       <td style="padding:4px 6px"><input type="number" value="${i.cantidad}" min="1" style="width:60px;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem" onchange="_epItemQty(this,${idx})" /></td>
-      <td style="padding:4px 6px">${_ip ? `<input type="number" disabled placeholder="—" style="width:90px;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem;background:#f8fafc;color:#64748b">` : `<input type="number" value="${i.precio}" min="0" step="0.01" style="width:90px;border:1px solid ${i.precio===0?'var(--danger)':'var(--border)'};border-radius:6px;padding:4px 6px;font-size:0.85rem;font-weight:600" onchange="_epItemPrecio(this,${idx})">`}</td>
-      <td style="padding:4px 6px;font-weight:600">${_ip ? `<span style="color:#0369a1;font-size:0.82rem;font-weight:700">—</span>` : `$${fmt(i.cantidad*i.precio)}`}</td>
-      <td style="padding:4px 6px;white-space:nowrap">${_ip ? `<button onclick="_epTogglePendiente(${idx})" style="display:inline-flex;align-items:center;gap:3px;font-size:0.75rem;font-weight:600;padding:2px 7px;border-radius:5px;border:1.5px solid #bae6fd;background:#f0f9ff;color:#0369a1;cursor:pointer;margin-right:4px">📋 Pendiente</button>` : ''}<button onclick="ventaItems.splice(${idx},1);updateEditPedidoItems()" style="background:none;border:none;cursor:pointer;color:var(--danger)">✕</button></td>
+      <td style="padding:4px 6px">${_ig ? `<span style="font-weight:700;color:#15803d">🛡️ $0</span>` : _ip ? `<input type="number" disabled placeholder="—" style="width:90px;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem;background:#f8fafc;color:#64748b">` : `<input type="number" value="${i.precio}" min="0" step="0.01" style="width:90px;border:1px solid ${i.precio===0?'var(--danger)':'var(--border)'};border-radius:6px;padding:4px 6px;font-size:0.85rem;font-weight:600" onchange="_epItemPrecio(this,${idx})">`}</td>
+      <td style="padding:4px 6px;font-weight:600">${_ig ? `<span style="color:#15803d">$0</span>` : _ip ? `<span style="color:#0369a1;font-size:0.82rem;font-weight:700">—</span>` : `$${fmt(i.cantidad*i.precio)}`}</td>
+      <td style="padding:4px 6px;white-space:nowrap">${_ig ? `<span style="display:inline-flex;align-items:center;gap:3px;font-size:0.75rem;font-weight:600;padding:2px 7px;border-radius:5px;border:1.5px solid #bbf7d0;background:#f0fdf4;color:#15803d">🛡️ Garantía</span>` : _ip ? `<button onclick="_epTogglePendiente(${idx})" style="display:inline-flex;align-items:center;gap:3px;font-size:0.75rem;font-weight:600;padding:2px 7px;border-radius:5px;border:1.5px solid #bae6fd;background:#f0f9ff;color:#0369a1;cursor:pointer;margin-right:4px">📋 Pendiente</button>` : ''}<button onclick="ventaItems.splice(${idx},1);updateEditPedidoItems()" style="background:none;border:none;cursor:pointer;color:var(--danger)">✕</button></td>
     </tr>`; }).join('')}
   </table>` : '<p style="color:#94a3b8;font-size:0.85rem">Sin items.</p>';
   const _pendingCount = ventaItems.filter(i=>i.pendienteCotizar).length;
@@ -8421,7 +8430,7 @@ function verVenta(id, folioParam) {
     <table style="width:100%;font-size:0.85rem;border-collapse:collapse">
       <tr style="background:var(--bg)"><th style="padding:8px">Concepto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr>
       ${(vt.items||[]).map((i,idx)=>`<tr style="border-top:1px solid var(--border)">
-        <td style="padding:8px">${esc(i.producto)}${i._consigFolio?`<span style="font-size:10px;color:#94a3b8;font-family:monospace;background:#f1f5f9;padding:1px 5px;border-radius:4px;border:1px solid #e2e8f0;margin-left:4px">${esc(i._consigFolio)}</span>`:''}${i.devuelto?`<br><span style="font-size:0.74rem;color:#dc2626">↩️ ${i.devuelto} devuelto(s)</span>`:''}${i.pendienteCotizar?`<br><span style="font-size:0.74rem;background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;border-radius:4px;padding:1px 6px;font-weight:600">📋 Pendiente de cotizar</span> <button onclick="cotizarPrecioRapido(${vt.id},${idx})" style="font-size:0.72rem;background:#d97706;color:#fff;border:none;border-radius:4px;padding:2px 8px;font-weight:600;cursor:pointer;margin-left:4px">💰 Fijar precio</button>`:''}</td><td>${i.cantidad}</td>
+        <td style="padding:8px">${esc(i.producto)}${i._consigFolio?`<span style="font-size:10px;color:#94a3b8;font-family:monospace;background:#f1f5f9;padding:1px 5px;border-radius:4px;border:1px solid #e2e8f0;margin-left:4px">${esc(i._consigFolio)}</span>`:''}${i.devuelto?`<br><span style="font-size:0.74rem;color:#dc2626">↩️ ${i.devuelto} devuelto(s)</span>`:''}${i.esGarantia?`<br><span style="font-size:0.74rem;background:#f0fdf4;border:1px solid #bbf7d0;color:#15803d;border-radius:4px;padding:1px 6px;font-weight:600">🛡️ Garantía</span>`:''}${i.pendienteCotizar?`<br><span style="font-size:0.74rem;background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;border-radius:4px;padding:1px 6px;font-weight:600">📋 Pendiente de cotizar</span> <button onclick="cotizarPrecioRapido(${vt.id},${idx})" style="font-size:0.72rem;background:#d97706;color:#fff;border:none;border-radius:4px;padding:2px 8px;font-weight:600;cursor:pointer;margin-left:4px">💰 Fijar precio</button>`:''}</td><td>${i.cantidad}</td>
         <td>$${fmt(i.precio)}</td><td>$${fmt(i.cantidad*i.precio)}</td>
       </tr>`).join('')}
     </table>
@@ -24137,14 +24146,21 @@ function _checConfirmar(nombre, sigEv, ahora, hoy, diffMin, foto) {
     </div>
   `, [
     { label:'✅ Confirmar', cls:'btn-primary', action:() => {
-      if (!db.checadas) db.checadas = [];
-      let rec = db.checadas.find(c => c.trabajador === nombre && c.fecha === hoy);
-      if (!rec) { rec = { id:sid(), trabajador:nombre, fecha:hoy, eventos:[] }; db.checadas.push(rec); }
-      if (!rec.eventos) rec.eventos = [];
-      rec.eventos.push({ tipo:sigEv.tipo, hora:ahora, tardanzaMin:diffMin, foto: foto||null });
-      saveDb('checadas');
-      closeModal();
-      renderChecador();
+      if (window._checGuardando) return;
+      window._checGuardando = true;
+      const _guardar = (fotoFinal) => {
+        if (!db.checadas) db.checadas = [];
+        let rec = db.checadas.find(c => c.trabajador === nombre && c.fecha === hoy);
+        if (!rec) { rec = { id:sid(), trabajador:nombre, fecha:hoy, eventos:[] }; db.checadas.push(rec); }
+        if (!rec.eventos) rec.eventos = [];
+        rec.eventos.push({ tipo:sigEv.tipo, hora:ahora, tardanzaMin:diffMin, foto: fotoFinal||null });
+        saveDb('checadas');
+        window._checGuardando = false;
+        closeModal();
+        renderChecador();
+      };
+      if (foto && foto.startsWith('data:')) subirFotoAStorage(foto, 'checadas', _guardar);
+      else _guardar(foto);
     }},
     { label:'Repetir foto', cls:'btn-secondary', action:() => { closeModal(); _checCamaraModal(nombre, sigEv); }}
   ]);
