@@ -6841,7 +6841,7 @@ function updateVentaItems() {
       <td><input type="number" min="0.01" step="any" value="${i.cantidad}" style="width:60px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem" onchange="_vtItemQty(this,${idx})" />${i.unidad?` <span style="font-size:0.75rem;color:#64748b">${esc(i.unidad)}</span>`:''}</td>
       <td style="padding:6px">${_ig?`<span style="font-weight:700;color:#15803d">🛡️ $0</span>`:_ip?`<span style="font-weight:700;color:#0369a1">Por cotizar</span>`:`<span style="color:#64748b">$${fmt(i.precio)}</span>`}</td>
       <td style="padding:6px;font-weight:600">${_ig?`<span style="color:#15803d">$0</span>`:_ip?`<span style="color:#0369a1">—</span>`:`$${fmt(i.cantidad*i.precio)}`}</td>
-      <td><button onclick="ventaItems.splice(${idx},1);updateVentaItems()" style="background:none;border:none;cursor:pointer;color:var(--danger)">✕</button></td>
+      <td><button onclick="_borrarItemAuth(${idx},'updateVentaItems')" style="background:none;border:none;cursor:pointer;color:var(--danger)">✕</button></td>
     </tr>`; }).join('')}
   </table>` : '<p style="color:#94a3b8;font-size:0.85rem">Sin items. Agrega productos arriba.</p>';
   const subtotalVt = ventaItems.filter(i=>!i.pendienteCotizar).reduce((s, i) => s + i.cantidad * i.precio, 0);
@@ -7242,7 +7242,7 @@ function updateEditPedidoItems() {
       <td style="padding:4px 6px"><input type="number" value="${i.cantidad}" min="1" style="width:60px;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem" onchange="_epItemQty(this,${idx})" /></td>
       <td style="padding:4px 6px">${_ig ? `<span style="font-weight:700;color:#15803d">🛡️ $0</span>` : _ip ? `<input type="number" disabled placeholder="—" style="width:90px;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem;background:#f8fafc;color:#64748b">` : `<input type="number" value="${i.precio}" min="0" step="0.01" style="width:90px;border:1px solid ${i.precio===0?'var(--danger)':'var(--border)'};border-radius:6px;padding:4px 6px;font-size:0.85rem;font-weight:600" onchange="_epItemPrecio(this,${idx})">`}</td>
       <td style="padding:4px 6px;font-weight:600">${_ig ? `<span style="color:#15803d">$0</span>` : _ip ? `<span style="color:#0369a1;font-size:0.82rem;font-weight:700">—</span>` : `$${fmt(i.cantidad*i.precio)}`}</td>
-      <td style="padding:4px 6px;white-space:nowrap">${_ig ? `<span style="display:inline-flex;align-items:center;gap:3px;font-size:0.75rem;font-weight:600;padding:2px 7px;border-radius:5px;border:1.5px solid #bbf7d0;background:#f0fdf4;color:#15803d">🛡️ Garantía</span>` : _ip ? `<button onclick="_epTogglePendiente(${idx})" style="display:inline-flex;align-items:center;gap:3px;font-size:0.75rem;font-weight:600;padding:2px 7px;border-radius:5px;border:1.5px solid #bae6fd;background:#f0f9ff;color:#0369a1;cursor:pointer;margin-right:4px">📋 Pendiente</button>` : ''}<button onclick="ventaItems.splice(${idx},1);updateEditPedidoItems()" style="background:none;border:none;cursor:pointer;color:var(--danger)">✕</button></td>
+      <td style="padding:4px 6px;white-space:nowrap">${_ig ? `<span style="display:inline-flex;align-items:center;gap:3px;font-size:0.75rem;font-weight:600;padding:2px 7px;border-radius:5px;border:1.5px solid #bbf7d0;background:#f0fdf4;color:#15803d">🛡️ Garantía</span>` : _ip ? `<button onclick="_epTogglePendiente(${idx})" style="display:inline-flex;align-items:center;gap:3px;font-size:0.75rem;font-weight:600;padding:2px 7px;border-radius:5px;border:1.5px solid #bae6fd;background:#f0f9ff;color:#0369a1;cursor:pointer;margin-right:4px">📋 Pendiente</button>` : ''}<button onclick="_borrarItemAuth(${idx},'updateEditPedidoItems')" style="background:none;border:none;cursor:pointer;color:var(--danger)">✕</button></td>
     </tr>`; }).join('')}
   </table>` : '<p style="color:#94a3b8;font-size:0.85rem">Sin items.</p>';
   const _pendingCount = ventaItems.filter(i=>i.pendienteCotizar).length;
@@ -8859,6 +8859,49 @@ async function _autorizarCredito(id) {
   _aplicarCredito(id);
 }
 window['_autorizarCredito'] = _autorizarCredito;
+
+function _borrarItemAuth(idx, updateFn) {
+  if (session.rol === 'admin') {
+    ventaItems.splice(idx, 1);
+    if (window[updateFn]) window[updateFn]();
+    return;
+  }
+  showModal('🗑️ Autorizar borrado de item', `
+    <p style="margin:0 0 10px;font-size:0.88rem;color:#475569">Solo un <strong>administrador</strong> puede eliminar items de un pedido.<br>Solicita al administrador que ingrese sus credenciales.</p>
+    <div class="form-group" style="margin-bottom:8px">
+      <label>Usuario administrador</label>
+      <input id="bi-admin-user" type="text" placeholder="usuario..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" />
+    </div>
+    <div class="form-group" style="margin-bottom:0">
+      <label>Contraseña de administrador</label>
+      <div style="position:relative">
+        <input id="bi-admin-pass" type="text" placeholder="Contraseña..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" style="padding-right:38px;-webkit-text-security:disc;text-security:disc"
+          onkeydown="if(event.key==='Enter')_confirmarBorrarItem(${idx},'${updateFn}')" />
+        <button type="button" onclick="toggleVerPass('bi-admin-pass',this)" title="Mostrar/ocultar" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1rem;padding:4px">👁️</button>
+      </div>
+    </div>
+    <p id="bi-pass-error" style="color:#dc2626;font-size:0.82rem;margin-top:8px;display:none">Usuario o contraseña incorrectos, o no es administrador</p>
+  `, [
+    { label:'🗑️ Autorizar y eliminar', cls:'btn-danger', action:()=>_confirmarBorrarItem(idx, updateFn) },
+    { label:'Cancelar', cls:'btn-secondary', action:closeModal }
+  ]);
+}
+async function _confirmarBorrarItem(idx, updateFn) {
+  const adminUser = document.getElementById('bi-admin-user')?.value || '';
+  const adminPass = document.getElementById('bi-admin-pass')?.value || '';
+  const errEl = document.getElementById('bi-pass-error');
+  const btn = document.querySelector('#modal .btn-danger');
+  if (btn) btn.disabled = true;
+  const ok = await verificarPasswordAdmin(adminUser, adminPass);
+  if (btn) btn.disabled = false;
+  if (!ok) { if (errEl) errEl.style.display = 'block'; return; }
+  closeModal();
+  ventaItems.splice(idx, 1);
+  if (window[updateFn]) window[updateFn]();
+}
+window['_borrarItemAuth'] = _borrarItemAuth;
+window['_confirmarBorrarItem'] = _confirmarBorrarItem;
+
 
 // ══════════════════════════════════════════════════════════════════════
 // DESCUENTOS — Requieren autorización de administrador
