@@ -6347,7 +6347,7 @@ function openVentaModal() {
       <div style="margin-top:8px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px">
           <div class="form-group" style="margin:0"><label>Fecha</label><input id="v-fecha" type="date" value="${esc(today())}" /></div>
-          <div class="form-group" style="margin:0"><label>Fecha de entrega</label><input id="v-fecha-entrega" type="date" /></div>
+          <div class="form-group" style="margin:0"><label>Fecha de entrega</label><div style="display:flex;gap:5px;margin-bottom:4px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('v-fecha-entrega','v-fecha',1)">1 sem</button><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('v-fecha-entrega','v-fecha',2)">2 sem</button><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('v-fecha-entrega','v-fecha',3)">3 sem</button><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('v-fecha-entrega','v-fecha',4)">4 sem</button></div><input id="v-fecha-entrega" type="date" /></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div class="form-group"><label>Nombre</label>${vNA('nombre')}</div>
@@ -6986,7 +6986,7 @@ function editarPedido(id, folio) {
     ${!can(['admin']) && can(['secretaria','auxiliar']) ? `<div class="form-group" style="margin-bottom:10px"><label>🧾 Número de Factura <span style="font-size:0.72rem;color:#94a3b8">(opcional)</span></label><input id="ep-factura" value="${esc(vt.numFactura||'')}" placeholder="Ej. FAC-2026-001" /></div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px">
       <div class="form-group" style="margin:0"><label>Fecha</label><input id="ep-fecha" type="date" value="${esc(vt.fecha||'')}" /></div>
-      <div class="form-group" style="margin:0"><label>Fecha de entrega</label><input id="ep-fecha-entrega" type="date" value="${esc(vt.fechaEntrega||'')}" /></div>
+      <div class="form-group" style="margin:0"><label>Fecha de entrega</label><div style="display:flex;gap:5px;margin-bottom:4px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('ep-fecha-entrega','ep-fecha',1)">1 sem</button><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('ep-fecha-entrega','ep-fecha',2)">2 sem</button><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('ep-fecha-entrega','ep-fecha',3)">3 sem</button><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('ep-fecha-entrega','ep-fecha',4)">4 sem</button></div><input id="ep-fecha-entrega" type="date" value="${esc(vt.fechaEntrega||'')}" /></div>
     </div>
     <hr style="margin:0 0 12px 0;border:none;border-top:1px solid var(--border)"/>
     <details id="sec-datos-cliente-ep" open>
@@ -11513,7 +11513,7 @@ function cotizToVenta(id) {
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
       <div class="form-group"><label>Cliente</label><input id="pd-cliente" value="${esc(c.cliente)}" /></div>
       <div class="form-group"><label>Fecha de pedido</label><input id="pd-fecha" type="date" value="${esc(today())}" /></div>
-      <div class="form-group"><label>Fecha de entrega</label><input id="pd-fecha-entrega" type="date" /></div>
+      <div class="form-group"><label>Fecha de entrega</label><div style="display:flex;gap:5px;margin-bottom:4px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('pd-fecha-entrega','pd-fecha',1)">1 sem</button><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('pd-fecha-entrega','pd-fecha',2)">2 sem</button><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('pd-fecha-entrega','pd-fecha',3)">3 sem</button><button type="button" class="btn btn-outline btn-sm" onclick="_semanas('pd-fecha-entrega','pd-fecha',4)">4 sem</button></div><input id="pd-fecha-entrega" type="date" /></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div class="form-group"><label>Unidad</label><input id="pd-unidad" value="${esc(c.unidad||'')}" placeholder="Camper, Caseta..." /></div>
@@ -11574,6 +11574,7 @@ function cotizToVenta(id) {
   updatePedidoItems();
 }
 
+function _semanas(inputId,baseId,n){var base=document.getElementById(baseId)?.value||today();var d=new Date(base+"T00:00:00");d.setDate(d.getDate()+n*7);document.getElementById(inputId).value=d.toISOString().slice(0,10);}
 function addPedidoItem() {
   const prod = document.getElementById('pd-prod').value.trim();
   const qty = +document.getElementById('pd-qty').value;
