@@ -8970,7 +8970,7 @@ async function _crearSolicitudAuth(tipo, contexto, onAprobado) {
       tipo,
       estado: 'pendiente',
       contexto: contexto || {},
-      solicitadoPor: session.nombre || session.usuario || 'Usuario',
+      solicitadoPor: session.nombre || session.user || 'Usuario',
       timestamp: Date.now()
     });
   } catch(e) {
@@ -9068,14 +9068,14 @@ async function _responderAutorizacion(nodeId, aprobado) {
   const pass = passEl?.value?.trim() || '';
   if (!pass) { if (errEl) { errEl.textContent='Escribe tu contraseña'; errEl.style.display='block'; } return; }
   if (passEl) passEl.disabled = true;
-  const ok = await verificarPasswordAdmin(session.usuario, pass);
+  const ok = await verificarPasswordAdmin(session.user, pass);
   if (passEl) passEl.disabled = false;
   if (!ok) { if (errEl) { errEl.textContent='Contraseña incorrecta'; errEl.style.display='block'; } return; }
   if (errEl) errEl.style.display='none';
   try {
     await rtdb.ref('autorizaciones/' + nodeId).update({
       estado: aprobado ? 'aprobado' : 'rechazado',
-      respondidoPor: session.nombre || session.usuario,
+      respondidoPor: session.nombre || session.user,
       respondidoEn: Date.now()
     });
     showToast(aprobado ? '✅ Solicitud aprobada' : '❌ Solicitud rechazada');
