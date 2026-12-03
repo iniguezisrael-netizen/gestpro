@@ -8988,16 +8988,21 @@ async function _crearSolicitudAuth(tipo, contexto, onAprobado, replayData) {
   let _resolved = false;
   _authPendingRef = rtdb.ref('autorizaciones/' + nodeId);
   _authPendingRef.on('value', snap => {
+    console.log('[auth-debug] listener fired, estado:', snap.val()?.estado, 'resolved:', _resolved);
     if (_resolved) return;
     const data = snap.val();
-    if (!data) return;
+    if (!data) { console.log('[auth-debug] data null, skip'); return; }
     if (data.estado === 'aprobado') {
       _resolved = true;
       _authPendingRef.off('value'); _authPendingRef = null;
       try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
       showToast('✅ ¡Autorización aprobada por ' + (data.respondidoPor || 'admin') + '!');
-      try { onAprobado(data.respondidoPor || ''); } catch(e) {
-        console.error('[auth] callback error:', e);
+      console.log('[auth-debug] ejecutando onAprobado callback');
+      try {
+        onAprobado(data.respondidoPor || '');
+        console.log('[auth-debug] onAprobado OK');
+      } catch(e) {
+        console.error('[auth-debug] ERROR en callback:', e);
         showToast('⚠️ Error al aplicar autorización: ' + (e.message || e));
       }
       setTimeout(() => rtdb.ref('autorizaciones/' + nodeId).remove().catch(()=>{}), 5000);
