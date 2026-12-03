@@ -13008,8 +13008,8 @@ function _doPedidoPDF(vt, logoB64, logoW, logoH, fontB64) {
   doc.setDrawColor(226,232,240); doc.setLineWidth(0.4);
   doc.line(M, footY, W-M, footY);
   doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(100,116,139);
-  doc.text('Crucero Arandas #900, Col. el Crucero de Arandas, Tepatitlán, Jalisco, México', W/2, footY+6, {align:'center'});
-  doc.text('Tel: 378-70-100-90  ·  WhatsApp: 378-710-5467  ·  ventas@camperslacuesta.com  ·  www.camperslacuesta.com', W/2, footY+12.5, {align:'center'});
+  doc.text('Crucero Arandas #900, Col. el Crucero de Arandas, Tepatitlán, Jalisco, México', W/2, footY+5, {align:'center'});
+  doc.text('Tel: 378-70-100-90  ·  WhatsApp: 378-710-5467  ·  ventas@camperslacuesta.com  ·  www.camperslacuesta.com', W/2, footY+11, {align:'center'});
   const _secPed = (_rolesParaCaja||[]).find(u => u.nombre === vt.usuario && u.rol === 'secretaria');
   if (_secPed) { doc.setFontSize(7); doc.text('Elaborado por: ' + vt.usuario + '  ·  adriana@camperslacuesta.com', W/2, footY+19, {align:'center'}); }
 
