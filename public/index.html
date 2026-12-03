@@ -796,6 +796,7 @@
           <button class="dark-toggle-btn" id="dark-toggle-btn" onclick="toggleDarkMode()" title="Modo oscuro / claro">🌙</button>
           <button class="dark-toggle-btn" id="sound-toggle-btn" onclick="_toggleUiSound()" title="Sonidos de interfaz" style="font-size:1rem">🔊</button>
           <div id="sync-status" title="Estado de sincronización" style="display:none;align-items:center;gap:6px;font-size:0.82rem;font-weight:600;padding:4px 10px;border-radius:20px;transition:all 0.3s">🟢</div>
+          <button id="btn-auth-requests" onclick="_abrirPanelAuth()" title="Solicitudes de autorización pendientes" style="display:none;position:relative;background:none;border:none;cursor:pointer;font-size:1.3rem;padding:4px 8px;line-height:1;vertical-align:middle">🔔<span id="auth-requests-badge" style="position:absolute;top:0;right:0;background:#dc2626;color:white;border-radius:50%;font-size:0.65rem;font-weight:700;min-width:16px;height:16px;line-height:16px;text-align:center;padding:0 3px">0</span></button>
           <div id="user-avatar" class="user-avatar" title="">?</div>
           <div class="user-info">
             <strong id="topbar-user">-</strong>
@@ -3558,6 +3559,8 @@ function initApp() {
   // Botón de respaldo solo visible para admin
   const btnRespaldo = document.getElementById('btn-descargar-respaldo');
   if (btnRespaldo) btnRespaldo.style.display = session.rol === 'admin' ? '' : 'none';
+  // Listener de autorizaciones remotas (solo admin)
+  if (session.rol === 'admin') setTimeout(_initAdminAuthListener, 1000);
   buildNav();
   if (window._startIdleTimer) window._startIdleTimer();
   // Migración de seguridad: copiar adminEmail a _meta/loginInfo (documento público mínimo)
@@ -8818,28 +8821,40 @@ function otorgarCredito(id) {
         </div>
       </div>
       ${requierePass ? `
-      <p style="font-size:0.85rem;color:#475569;margin:10px 0 8px">
-        Solo un <strong>administrador</strong> puede otorgar crédito a este cliente por primera vez.
-        Solicita a un administrador que escriba aquí su usuario y contraseña para autorizarlo.
-      </p>
-      <div class="form-group" style="margin-bottom:8px">
-        <label>Usuario administrador</label>
-        <input id="oc-admin-user" type="text" placeholder="usuario..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" />
-      </div>
-      <div class="form-group" style="margin-bottom:0">
-        <label>Contraseña de administrador</label>
-        <div style="position:relative">
-        <input id="oc-admin-pass" type="text" placeholder="Contraseña..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" style="padding-right:38px;-webkit-text-security:disc;text-security:disc"
-          onkeydown="if(event.key==='Enter')_autorizarCredito(${id})" />
-        <button type="button" onclick="toggleVerPass('oc-admin-pass',this)" title="Mostrar/ocultar contraseña" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1rem;padding:4px">👁️</button>
+      <div style="border-top:1.5px dashed var(--border);margin-top:12px;padding-top:12px">
+        <p style="font-size:0.85rem;color:#475569;margin:0 0 10px">🔒 Este cliente <strong>no tiene crédito autorizado</strong>. Elige cómo autorizarlo:</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+          <button onclick="_ocElegirFisico()" style="background:var(--bg);border:2px solid var(--border);border-radius:10px;padding:12px 8px;cursor:pointer;text-align:center" onmouseover="this.style.borderColor='#2563eb'" onmouseout="this.style.borderColor='var(--border)'">
+            <div style="font-size:1.3rem;margin-bottom:4px">🔑</div>
+            <div style="font-weight:600;font-size:0.82rem;color:var(--text)">En físico</div>
+            <div style="font-size:0.72rem;color:#64748b">Admin escribe aquí</div>
+          </button>
+          <button onclick="_ocElegirRemoto(${id})" style="background:var(--bg);border:2px solid var(--border);border-radius:10px;padding:12px 8px;cursor:pointer;text-align:center" onmouseover="this.style.borderColor='#16a34a'" onmouseout="this.style.borderColor='var(--border)'">
+            <div style="font-size:1.3rem;margin-bottom:4px">📱</div>
+            <div style="font-weight:600;font-size:0.82rem;color:var(--text)">Por notificación</div>
+            <div style="font-size:0.72rem;color:#64748b">Admin aprueba remoto</div>
+          </button>
         </div>
-      </div>
-      <p id="oc-pass-error" style="color:#dc2626;font-size:0.82rem;margin-top:8px;display:none">Usuario o contraseña incorrectos, o el usuario no es administrador</p>
-      ` : ''}
+        <div id="oc-fisico-block" style="display:none">
+          <div class="form-group" style="margin-bottom:8px">
+            <label>Usuario administrador</label>
+            <input id="oc-admin-user" type="text" placeholder="usuario..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" />
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label>Contraseña de administrador</label>
+            <div style="position:relative">
+            <input id="oc-admin-pass" type="text" placeholder="Contraseña..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" style="padding-right:38px;-webkit-text-security:disc;text-security:disc"
+              onkeydown="if(event.key==='Enter')_autorizarCredito(${id})" />
+            <button type="button" onclick="toggleVerPass('oc-admin-pass',this)" title="Mostrar/ocultar contraseña" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1rem;padding:4px">👁️</button>
+            </div>
+          </div>
+          <p id="oc-pass-error" style="color:#dc2626;font-size:0.82rem;margin-top:8px;display:none">Usuario o contraseña incorrectos, o el usuario no es administrador</p>
+        </div>
+      </div>` : ''}
     </div>
   `, [
     requierePass
-      ? { label:'🔒 Autorizar y otorgar crédito', cls:'btn-danger', action:()=>_autorizarCredito(id) }
+      ? { label:'🔒 Autorizar en físico', cls:'btn-danger', action:()=>{ const bl=document.getElementById('oc-fisico-block'); if(!bl||bl.style.display==='none'){showToast('Elige un método: en físico o por notificación');return;} _autorizarCredito(id); } }
       : { label:'🏦 Otorgar crédito', cls:'btn-primary', action:()=>_aplicarCredito(id) },
     ...(esAdmin && yaAutorizado ? [{ label:'🚫 Revocar crédito', cls:'btn-outline', style:'color:#dc2626;border-color:#dc2626', action:()=>{ closeModal(); revocarCreditoClienteUI(_nombreCred); } }] : []),
     { label:'Cancelar', cls:'btn-secondary', action:closeModal }
@@ -8866,7 +8881,14 @@ function _borrarItemAuth(idx, updateFn) {
     if (window[updateFn]) window[updateFn]();
     return;
   }
-  showModal('🗑️ Autorizar borrado de item', `
+  const _bItem = ventaItems[idx];
+  const _bVt = _bItem && _bItem.ventaId != null ? findById(db.ventas, _bItem.ventaId) : null;
+  const _bNota = _bVt ? (_bVt.folioPedido || ('#' + _bVt.id)) : '?';
+  const _bCliente = (_bVt && _bVt.cliente) || '';
+  _mostrarOpcionesAuth(
+    '🗑️ Autorizar borrado de item',
+    _bItem ? `<strong>${esc(_bItem.nombre||_bItem.producto||'Item')}</strong> × ${_bItem.cant||1} @ $${fmt(_bItem.precio||0)}${_bItem.esGarantia?' 🛡️':''}${_bItem.pendienteCotizar?' 📋':''}` : 'Item del pedido',
+    () => showModal('🗑️ Autorizar borrado de item', `
     <p style="margin:0 0 10px;font-size:0.88rem;color:#475569">Solo un <strong>administrador</strong> puede eliminar items de un pedido.<br>Solicita al administrador que ingrese sus credenciales.</p>
     <div class="form-group" style="margin-bottom:8px">
       <label>Usuario administrador</label>
@@ -8882,9 +8904,16 @@ function _borrarItemAuth(idx, updateFn) {
     </div>
     <p id="bi-pass-error" style="color:#dc2626;font-size:0.82rem;margin-top:8px;display:none">Usuario o contraseña incorrectos, o no es administrador</p>
   `, [
-    { label:'🗑️ Autorizar y eliminar', cls:'btn-danger', action:()=>_confirmarBorrarItem(idx, updateFn) },
-    { label:'Cancelar', cls:'btn-secondary', action:closeModal }
-  ]);
+      { label:'🗑️ Autorizar y eliminar', cls:'btn-danger', action:()=>_confirmarBorrarItem(idx, updateFn) },
+      { label:'Cancelar', cls:'btn-secondary', action:closeModal }
+    ]),
+    () => _crearSolicitudAuth('borrar_item', {
+      nota: _bNota, cliente: _bCliente,
+      articulo: (_bItem && (_bItem.nombre || _bItem.producto)) || 'Item',
+      cant: (_bItem && _bItem.cant) || 1, precio: (_bItem && _bItem.precio) || 0,
+      esGarantia: !!(_bItem && _bItem.esGarantia), pendienteCotizar: !!(_bItem && _bItem.pendienteCotizar)
+    }, () => { ventaItems.splice(idx, 1); if (window[updateFn]) window[updateFn](); })
+  );
 }
 async function _confirmarBorrarItem(idx, updateFn) {
   const adminUser = document.getElementById('bi-admin-user')?.value || '';
@@ -8902,6 +8931,221 @@ async function _confirmarBorrarItem(idx, updateFn) {
 window['_borrarItemAuth'] = _borrarItemAuth;
 window['_confirmarBorrarItem'] = _confirmarBorrarItem;
 
+
+// ══════════════════════════════════════════════════════════════════════
+// AUTORIZACIÓN DUAL — En físico o notificación remota vía RTDB
+// ══════════════════════════════════════════════════════════════════════
+
+function _mostrarOpcionesAuth(titulo, descripcionItem, onFisico, onRemota) {
+  window._authOnFisico = onFisico;
+  window._authOnRemota = onRemota;
+  showModal(titulo, `
+    <p style="font-size:0.88rem;color:#475569;margin-bottom:14px">Solo un <strong>administrador</strong> puede realizar esta acción. Elige cómo autorizarla:</p>
+    ${descripcionItem ? `<div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:9px 12px;margin-bottom:14px;font-size:0.85rem;color:#334155">${descripcionItem}</div>` : ''}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <button onclick="closeModal();window._authOnFisico&&window._authOnFisico()" style="background:var(--bg);border:2px solid var(--border);border-radius:12px;padding:16px 10px;cursor:pointer;text-align:center;transition:border-color 0.2s" onmouseover="this.style.borderColor='#2563eb'" onmouseout="this.style.borderColor='var(--border)'">
+        <div style="font-size:1.6rem;margin-bottom:6px">🔑</div>
+        <div style="font-weight:600;font-size:0.88rem;color:var(--text)">En físico</div>
+        <div style="font-size:0.75rem;color:#64748b;margin-top:3px">Admin escribe sus credenciales aquí</div>
+      </button>
+      <button onclick="window._authOnRemota&&window._authOnRemota()" style="background:var(--bg);border:2px solid var(--border);border-radius:12px;padding:16px 10px;cursor:pointer;text-align:center;transition:border-color 0.2s" onmouseover="this.style.borderColor='#16a34a'" onmouseout="this.style.borderColor='var(--border)'">
+        <div style="font-size:1.6rem;margin-bottom:6px">📱</div>
+        <div style="font-weight:600;font-size:0.88rem;color:var(--text)">Por notificación</div>
+        <div style="font-size:0.75rem;color:#64748b;margin-top:3px">Admin aprueba desde su dispositivo</div>
+      </button>
+    </div>
+  `, [{ label:'Cancelar', cls:'btn-secondary', action:closeModal }]);
+}
+window['_mostrarOpcionesAuth'] = _mostrarOpcionesAuth;
+
+let _authPendingRef = null;
+
+async function _crearSolicitudAuth(tipo, contexto, onAprobado) {
+  if (!rtdb) { showToast('❌ Sin conexión a base de datos en tiempo real'); return; }
+  closeModal();
+  const ref = rtdb.ref('autorizaciones').push();
+  const nodeId = ref.key;
+  try {
+    await ref.set({
+      tipo,
+      estado: 'pendiente',
+      contexto: contexto || {},
+      solicitadoPor: session.nombre || session.usuario || 'Usuario',
+      timestamp: Date.now()
+    });
+  } catch(e) {
+    showToast('❌ Error al enviar solicitud: ' + (e.message||e));
+    return;
+  }
+  showToast('📱 Solicitud enviada al administrador — esperando respuesta...', 'info', 20000);
+  if (_authPendingRef) { try { _authPendingRef.off('value'); } catch(_){} _authPendingRef = null; }
+  let _resolved = false;
+  _authPendingRef = rtdb.ref('autorizaciones/' + nodeId);
+  _authPendingRef.on('value', snap => {
+    if (_resolved) return;
+    const data = snap.val();
+    if (!data) return;
+    if (data.estado === 'aprobado') {
+      _resolved = true;
+      _authPendingRef.off('value'); _authPendingRef = null;
+      showToast('✅ ¡Autorización aprobada por ' + (data.respondidoPor || 'admin') + '!');
+      try { onAprobado(data.respondidoPor || ''); } catch(e) { console.warn('[auth] callback error:', e); }
+      setTimeout(() => rtdb.ref('autorizaciones/' + nodeId).remove().catch(()=>{}), 5000);
+    } else if (data.estado === 'rechazado') {
+      _resolved = true;
+      _authPendingRef.off('value'); _authPendingRef = null;
+      showToast('❌ Solicitud rechazada por ' + (data.respondidoPor || 'admin'));
+      setTimeout(() => rtdb.ref('autorizaciones/' + nodeId).remove().catch(()=>{}), 5000);
+    }
+  });
+}
+window['_crearSolicitudAuth'] = _crearSolicitudAuth;
+
+let _adminAuthRef = null;
+function _initAdminAuthListener() {
+  if (!rtdb || session.rol !== 'admin') return;
+  if (_adminAuthRef) { try { _adminAuthRef.off('value'); } catch(_){} }
+  window._lastAuthCount = 0;
+  window._pendingAuthRequests = [];
+  _adminAuthRef = rtdb.ref('autorizaciones');
+  _adminAuthRef.on('value', snap => {
+    const todas = snap.val() || {};
+    const pendientes = Object.entries(todas)
+      .filter(([,v]) => v && v.estado === 'pendiente')
+      .map(([id, v]) => ({ id, ...v }))
+      .sort((a, b) => (a.timestamp||0) - (b.timestamp||0));
+    window._pendingAuthRequests = pendientes;
+    const cnt = pendientes.length;
+    const btn = document.getElementById('btn-auth-requests');
+    const badge = document.getElementById('auth-requests-badge');
+    if (btn) btn.style.display = cnt > 0 ? 'inline-block' : 'none';
+    if (badge) badge.textContent = String(cnt);
+    if (cnt > 0 && window._lastAuthCount !== undefined && cnt > window._lastAuthCount) {
+      const nueva = pendientes[pendientes.length - 1];
+      const tipoMap = { borrar_item:'borrado de item', otorgar_credito:'crédito', aplicar_descuento:'descuento' };
+      showToast('🔔 Nueva solicitud de ' + (tipoMap[nueva.tipo] || nueva.tipo) + ' de ' + (nueva.solicitadoPor||''));
+    }
+    window._lastAuthCount = cnt;
+  });
+}
+window['_initAdminAuthListener'] = _initAdminAuthListener;
+
+function _abrirPanelAuth() {
+  const pendientes = window._pendingAuthRequests || [];
+  if (!pendientes.length) { showToast('No hay solicitudes pendientes'); return; }
+  const tipoMap = { borrar_item:'🗑️ Borrar item', otorgar_credito:'🏦 Crédito', aplicar_descuento:'🏷️ Descuento' };
+  const rows = pendientes.map(s => {
+    const ctx = s.contexto || {};
+    const tLabel = tipoMap[s.tipo] || s.tipo;
+    const diff = Date.now() - (s.timestamp||0);
+    const tiempo = diff < 60000 ? `hace ${Math.floor(diff/1000)}s` : diff < 3600000 ? `hace ${Math.floor(diff/60000)}min` : `hace ${Math.floor(diff/3600000)}h`;
+    const descSaldo = ctx.saldo != null ? `<div style="font-size:0.82rem;color:#dc2626;font-weight:600;margin-bottom:4px">💰 Saldo a crédito: $${fmt(ctx.saldo)}</div>` : '';
+    const descDesc = ctx.descuento ? `<div style="font-size:0.82rem;color:#16a34a;font-weight:600;margin-bottom:4px">🏷️ ${esc(ctx.descuento)}</div>` : '';
+    return `<div style="background:#f8fafc;border:1.5px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:7px">
+        <span style="font-weight:700;font-size:0.9rem">${tLabel}</span>
+        <span style="font-size:0.75rem;color:#64748b">${tiempo} · ${esc(s.solicitadoPor||'')}</span>
+      </div>
+      ${ctx.nota ? `<div style="font-size:0.82rem;color:#475569;margin-bottom:3px">📋 <strong>${esc(ctx.nota)}</strong></div>` : ''}
+      ${ctx.cliente ? `<div style="font-size:0.82rem;color:#475569;margin-bottom:3px">👤 ${esc(ctx.cliente)}</div>` : ''}
+      ${ctx.articulo ? `<div style="font-size:0.82rem;color:#475569;margin-bottom:3px">📦 <strong>${esc(ctx.articulo)}</strong>${ctx.cant?' × '+ctx.cant:''}${ctx.precio?' · $'+fmt(ctx.precio):''}${ctx.esGarantia?' 🛡️':''}${ctx.pendienteCotizar?' 📋':''}</div>` : ''}
+      ${descSaldo}${descDesc}
+      <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
+        <input id="auth-pass-${s.id}" type="text" placeholder="Tu contraseña admin" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" style="-webkit-text-security:disc;text-security:disc;flex:1;padding:7px 10px;border:1.5px solid var(--border);border-radius:7px;font-size:0.85rem;background:var(--bg);color:var(--text)" />
+        <button onclick="_responderAutorizacion('${s.id}',true)" class="btn btn-sm btn-success">✅</button>
+        <button onclick="_responderAutorizacion('${s.id}',false)" class="btn btn-sm btn-secondary" style="color:#dc2626">❌</button>
+      </div>
+      <p id="auth-err-${s.id}" style="display:none;color:#dc2626;font-size:0.78rem;margin-top:5px"></p>
+    </div>`;
+  }).join('');
+  showModal('🔔 Solicitudes de autorización', `<div>${rows}</div>`, [{ label:'Cerrar', cls:'btn-secondary', action:closeModal }]);
+}
+window['_abrirPanelAuth'] = _abrirPanelAuth;
+
+async function _responderAutorizacion(nodeId, aprobado) {
+  const passEl = document.getElementById('auth-pass-' + nodeId);
+  const errEl = document.getElementById('auth-err-' + nodeId);
+  const pass = passEl?.value?.trim() || '';
+  if (!pass) { if (errEl) { errEl.textContent='Escribe tu contraseña'; errEl.style.display='block'; } return; }
+  if (passEl) passEl.disabled = true;
+  const ok = await verificarPasswordAdmin(session.usuario, pass);
+  if (passEl) passEl.disabled = false;
+  if (!ok) { if (errEl) { errEl.textContent='Contraseña incorrecta'; errEl.style.display='block'; } return; }
+  if (errEl) errEl.style.display='none';
+  try {
+    await rtdb.ref('autorizaciones/' + nodeId).update({
+      estado: aprobado ? 'aprobado' : 'rechazado',
+      respondidoPor: session.nombre || session.usuario,
+      respondidoEn: Date.now()
+    });
+    showToast(aprobado ? '✅ Solicitud aprobada' : '❌ Solicitud rechazada');
+    closeModal();
+  } catch(e) { showToast('❌ Error: ' + (e.message||e)); }
+}
+window['_responderAutorizacion'] = _responderAutorizacion;
+
+function _ocElegirFisico() {
+  const bl = document.getElementById('oc-fisico-block');
+  if (bl) bl.style.display = 'block';
+}
+window['_ocElegirFisico'] = _ocElegirFisico;
+
+function _ocElegirRemoto(id) {
+  const vt = findById(db.ventas, id);
+  if (!vt) return;
+  const enc = document.getElementById('oc-encargado')?.value.trim() || '';
+  const tel = document.getElementById('oc-tel')?.value.trim() || '';
+  const cred = document.getElementById('oc-credito')?.value.trim() || '';
+  const dias = parseInt(document.getElementById('oc-dias')?.value || '', 10) || null;
+  const unica = document.getElementById('oc-unica')?.checked || false;
+  const folioDefault = vt.folioPedido || 'PED-' + String(vt.id).padStart(5,'0');
+  const pedido = document.getElementById('oc-pedido')?.value.trim() || folioDefault;
+  const saldo = vt.saldo != null ? vt.saldo : Math.max(0, vt.total - (vt.anticipo||0));
+  const nombre = (_vtNombreCredito && _vtNombreCredito(vt)) || vt.cliente || '';
+  _crearSolicitudAuth('otorgar_credito', {
+    nota: vt.folioPedido || ('#' + vt.id),
+    cliente: nombre,
+    saldo: saldo
+  }, () => _aplicarCredito(id, { encargado: enc, tel, credito: cred, dias, unicaOcasion: unica, pedido }));
+}
+window['_ocElegirRemoto'] = _ocElegirRemoto;
+
+function _descElegirFisico() {
+  const bl = document.getElementById('desc-fisico-block');
+  if (bl) bl.style.display = 'block';
+}
+window['_descElegirFisico'] = _descElegirFisico;
+
+function _descElegirRemoto(id) {
+  const vt = findById(db.ventas, id);
+  if (!vt) return;
+  const tipo = document.getElementById('desc-tipo')?.value || 'monto';
+  const val = +document.getElementById('desc-valor')?.value || 0;
+  const motivo = document.getElementById('desc-motivo')?.value.trim() || '';
+  const totalActual = vt.total || 0;
+  const monto = tipo === 'pct' ? Math.round(totalActual * val / 100 * 100) / 100 : val;
+  const descLabel = tipo === 'pct' ? `${val}% = $${fmt(monto)}` : `$${fmt(monto)}`;
+  const folio = vt.folioPedido || ('#' + vt.id);
+  _crearSolicitudAuth('aplicar_descuento', {
+    nota: folio,
+    cliente: vt.cliente || '',
+    descuento: descLabel + (motivo ? ' · ' + motivo : '')
+  }, (adminNombre) => _aplicarDescuento(id, adminNombre || session.nombre));
+}
+window['_descElegirRemoto'] = _descElegirRemoto;
+
+(function() {
+  const _origLogout = window.logout;
+  if (typeof _origLogout === 'function') {
+    window.logout = function() {
+      if (_adminAuthRef) { try { _adminAuthRef.off('value'); } catch(_){} _adminAuthRef = null; }
+      if (_authPendingRef) { try { _authPendingRef.off('value'); } catch(_){} _authPendingRef = null; }
+      window._pendingAuthRequests = [];
+      window._lastAuthCount = 0;
+      _origLogout();
+    };
+  }
+})();
 
 // ══════════════════════════════════════════════════════════════════════
 // DESCUENTOS — Requieren autorización de administrador
@@ -8938,25 +9182,39 @@ function abrirDescuentoModal(id) {
       <input id="desc-motivo" placeholder="Ej. Cliente frecuente, ajuste de precio, promoción..." />
     </div>
     ${!esAdmin ? `
-    <div style="background:#fef3c7;border-radius:10px;padding:12px;margin-top:6px">
-      <p style="font-size:0.82rem;color:#92400e;margin-bottom:10px">🔒 Solo el <strong>Administrador</strong> puede autorizar descuentos. Pide que escriba aquí su usuario y contraseña.</p>
-      <div class="form-group" style="margin-bottom:8px">
-        <label>Usuario administrador</label>
-        <input id="desc-admin-user" type="text" placeholder="usuario..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" />
+    <div style="border-top:1.5px dashed var(--border);margin-top:12px;padding-top:12px">
+      <p style="font-size:0.82rem;color:#92400e;margin-bottom:10px">🔒 Solo el <strong>Administrador</strong> puede autorizar descuentos. Elige cómo autorizarlo:</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <button onclick="_descElegirFisico()" style="background:var(--bg);border:2px solid var(--border);border-radius:10px;padding:12px 8px;cursor:pointer;text-align:center" onmouseover="this.style.borderColor='#2563eb'" onmouseout="this.style.borderColor='var(--border)'">
+          <div style="font-size:1.3rem;margin-bottom:4px">🔑</div>
+          <div style="font-weight:600;font-size:0.82rem;color:var(--text)">En físico</div>
+          <div style="font-size:0.72rem;color:#64748b">Admin escribe aquí</div>
+        </button>
+        <button onclick="_descElegirRemoto(${id})" style="background:var(--bg);border:2px solid var(--border);border-radius:10px;padding:12px 8px;cursor:pointer;text-align:center" onmouseover="this.style.borderColor='#16a34a'" onmouseout="this.style.borderColor='var(--border)'">
+          <div style="font-size:1.3rem;margin-bottom:4px">📱</div>
+          <div style="font-weight:600;font-size:0.82rem;color:var(--text)">Por notificación</div>
+          <div style="font-size:0.72rem;color:#64748b">Admin aprueba remoto</div>
+        </button>
       </div>
-      <div class="form-group" style="margin-bottom:0">
-        <label>Contraseña de administrador</label>
-        <div style="position:relative">
-        <input id="desc-admin-pass" type="text" placeholder="Contraseña..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" style="padding-right:38px;-webkit-text-security:disc;text-security:disc"
-          onkeydown="if(event.key==='Enter')_autorizarDescuento(${id})" />
-        <button type="button" onclick="toggleVerPass('desc-admin-pass',this)" title="Mostrar/ocultar contraseña" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1rem;padding:4px">👁️</button>
+      <div id="desc-fisico-block" style="display:none;background:#fef3c7;border-radius:8px;padding:12px">
+        <div class="form-group" style="margin-bottom:8px">
+          <label>Usuario administrador</label>
+          <input id="desc-admin-user" type="text" placeholder="usuario..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" />
         </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label>Contraseña de administrador</label>
+          <div style="position:relative">
+          <input id="desc-admin-pass" type="text" placeholder="Contraseña..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" style="padding-right:38px;-webkit-text-security:disc;text-security:disc"
+            onkeydown="if(event.key==='Enter')_autorizarDescuento(${id})" />
+          <button type="button" onclick="toggleVerPass('desc-admin-pass',this)" title="Mostrar/ocultar contraseña" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1rem;padding:4px">👁️</button>
+          </div>
+        </div>
+        <p id="desc-pass-error" style="color:#dc2626;font-size:0.82rem;margin-top:8px;display:none">Usuario o contraseña incorrectos, o el usuario no es administrador</p>
       </div>
-      <p id="desc-pass-error" style="color:#dc2626;font-size:0.82rem;margin-top:8px;display:none">Usuario o contraseña incorrectos, o el usuario no es administrador</p>
     </div>` : ''}
   `, [
     !esAdmin
-      ? { label:'🔒 Autorizar y aplicar descuento', cls:'btn-success', action:()=>_autorizarDescuento(id) }
+      ? { label:'🔒 Autorizar en físico', cls:'btn-success', action:()=>{ const bl=document.getElementById('desc-fisico-block'); if(!bl||bl.style.display==='none'){showToast('Elige un método: en físico o por notificación');return;} _autorizarDescuento(id); } }
       : { label:'✅ Aplicar descuento', cls:'btn-success', action:()=>_aplicarDescuento(id, session.nombre) },
     { label:'Cancelar', cls:'btn-secondary', action:closeModal }
   ]);
@@ -9056,7 +9314,7 @@ function _aplicarDescuento(id, autorizadoPor) {
 }
 window['_aplicarDescuento'] = _aplicarDescuento;
 
-function _aplicarCredito(id) {
+function _aplicarCredito(id, _datos) {
   const vt = findById(db.ventas, id);
   if (!vt) return;
   // Evitar duplicados: verificar que no exista ya un registro de cobranza para esta venta
@@ -9068,13 +9326,13 @@ function _aplicarCredito(id) {
   }
   const saldo = vt.saldo != null ? vt.saldo : Math.max(0, vt.total - (vt.anticipo||0));
   const yaPagado = Math.max(0, vt.total - saldo);
-  const credito = document.getElementById('oc-credito')?.value.trim() || '';
-  const diasCredito = parseInt(document.getElementById('oc-dias')?.value || '', 10) || null;
-  const unicaOcasion = document.getElementById('oc-unica')?.checked || false;
-  const encargado = document.getElementById('oc-encargado')?.value.trim() || '';
-  const tel = document.getElementById('oc-tel')?.value.trim() || '';
   const folioDefault = vt.folioPedido || 'PED-' + String(vt.id).padStart(5,'0');
-  const pedido = document.getElementById('oc-pedido')?.value.trim() || folioDefault;
+  const credito = (_datos && _datos.credito != null) ? _datos.credito : (document.getElementById('oc-credito')?.value.trim() || '');
+  const diasCredito = (_datos && _datos.dias != null) ? _datos.dias : (parseInt(document.getElementById('oc-dias')?.value || '', 10) || null);
+  const unicaOcasion = (_datos && _datos.unicaOcasion != null) ? _datos.unicaOcasion : (document.getElementById('oc-unica')?.checked || false);
+  const encargado = (_datos && _datos.encargado != null) ? _datos.encargado : (document.getElementById('oc-encargado')?.value.trim() || '');
+  const tel = (_datos && _datos.tel != null) ? _datos.tel : (document.getElementById('oc-tel')?.value.trim() || '');
+  const pedido = (_datos && _datos.pedido != null) ? _datos.pedido : (document.getElementById('oc-pedido')?.value.trim() || folioDefault);
 
   const cobId = sid();
   db.cobranza.push({
