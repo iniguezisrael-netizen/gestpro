@@ -15727,7 +15727,7 @@ function filtrarFacturas(resetPage, _desdeTexto) {
 }
 
 function verFactura(id) {
-  const f = db.facturas.find(x=>x.id===id);
+  const f = db.facturas.find(x=>x.id===id) || (window._facturasMeta||[]).find(x=>String(x.id)===String(id));
   if (!f) return;
   showModal(`🧾 Factura ${f.serie||''}${f.folio||''} — ${f.receptor||''}`, `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:0.85rem;margin-bottom:12px">
@@ -15788,7 +15788,7 @@ function _dataUrlToBlobUrl(dataUrl) {
 }
 
 async function verPdfFactura(id) {
-  const f = db.facturas.find(x=>x.id===id);
+  const f = db.facturas.find(x=>x.id===id) || (window._facturasMeta||[]).find(x=>String(x.id)===String(id));
   if (!f) return;
   if (f.pdfUrl) {
     try {
@@ -15812,7 +15812,7 @@ async function verPdfFactura(id) {
 }
 
 async function descargarXml(id) {
-  const f = db.facturas.find(x=>x.id===id);
+  const f = db.facturas.find(x=>x.id===id) || (window._facturasMeta||[]).find(x=>String(x.id)===String(id));
   if (!f) return;
   const nombre = `${f.serie||''}${f.folio||f.uuid?.substring(0,8)||'factura'}.xml`;
   // Preferir xmlB64 (no requiere CORS)
