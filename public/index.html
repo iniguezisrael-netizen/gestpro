@@ -14995,7 +14995,7 @@ function renderFacturas() {
         +'<td>'+esc(f.rfcReceptor||'-')+'</td>'
         +'<td style="text-align:right">$'+fmt(+f.total||0)+'</td>'
         +'<td>'+(f.tieneXml&&f.xmlUrl?'<a href="'+f.xmlUrl+'" target="_blank" style="color:#22c55e;font-size:0.75rem;text-decoration:none;cursor:pointer" title="Descargar XML">⬇ XML</a>':(f.tieneXml?'<span style="color:#22c55e;font-size:0.75rem">XML</span>':''))+(f.tienePdf&&f.pdfUrl?' <a href="'+f.pdfUrl+'" target="_blank" style="color:#3b82f6;font-size:0.75rem;text-decoration:none;cursor:pointer" title="Ver PDF">⬇ PDF</a>':(f.tienePdf?' <span style="color:#3b82f6;font-size:0.75rem">PDF</span>':''))+'</td>'
-        +'<td></td>'
+        +'<td><button class="btn btn-outline btn-sm" onclick="verFactura('+f.id+')">⋯</button></td>'
         +'</tr>';
     }).join('');
   };
