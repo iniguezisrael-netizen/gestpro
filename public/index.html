@@ -8992,21 +8992,18 @@ async function _crearSolicitudAuth(tipo, contexto, onAprobado, replayData) {
   let _resolved = false;
   _authPendingRef = rtdb.ref('autorizaciones/' + nodeId);
   _authPendingRef.on('value', snap => {
-    console.log('[auth-debug] listener fired, estado:', snap.val()?.estado, 'resolved:', _resolved);
     if (_resolved) return;
     const data = snap.val();
-    if (!data) { console.log('[auth-debug] data null, skip'); return; }
+    if (!data) { return; }
     if (data.estado === 'aprobado') {
       _resolved = true;
       _authPendingRef.off('value'); _authPendingRef = null;
       try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
       showToast('✅ ¡Autorización aprobada por ' + (data.respondidoPor || 'admin') + '!');
-      console.log('[auth-debug] ejecutando onAprobado callback');
       try {
         onAprobado(data.respondidoPor || '');
-        console.log('[auth-debug] onAprobado OK');
       } catch(e) {
-        console.error('[auth-debug] ERROR en callback:', e);
+        console.error('Error al aplicar autorización:', e);
         showToast('⚠️ Error al aplicar autorización: ' + (e.message || e));
       }
       setTimeout(() => rtdb.ref('autorizaciones/' + nodeId).remove().catch(()=>{}), 5000);
@@ -9050,24 +9047,19 @@ function _relistenPendingAuth(nodeId, tipo, replayData) {
       return;
     }
     if (data.estado === 'aprobado') {
-      console.log('[relisten-debug] estado aprobado, ejecutando replayAction');
       _resolved = true;
       _authPendingRef.off('value'); _authPendingRef = null;
       try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
       showToast('✅ ¡Autorización aprobada por ' + (data.respondidoPor || 'admin') + '!');
       try {
         _replayAuthAction(tipo, replayData, data.respondidoPor || '');
-        console.log('[relisten-debug] replayAction OK');
-      } catch(e) { console.error('[relisten-debug] ERROR en replayAction:', e); }
+      } catch(e) { console.error('Error en replayAction:', e); }
       setTimeout(() => rtdb.ref('autorizaciones/' + nodeId).remove().catch(()=>{}), 5000);
     } else if (data.estado === 'rechazado') {
-      console.log('[relisten-debug] estado rechazado');
       _resolved = true;
       _authPendingRef.off('value'); _authPendingRef = null;
       try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
       showToast('❌ Solicitud rechazada por ' + (data.respondidoPor || 'admin'));
-    } else {
-      console.log('[relisten-debug] listener fired, estado:', data.estado);
     }
   });
 }
@@ -9117,6 +9109,13 @@ function _initAdminAuthListener() {
   _adminAuthRef = rtdb.ref('autorizaciones');
   _adminAuthRef.on('value', snap => {
     const todas = snap.val() || {};
+    // Auto-limpiar orphans: pendiente con más de 2 horas
+    const _ahora = Date.now();
+    Object.entries(todas).forEach(([_oid, _ov]) => {
+      if (_ov && _ov.estado === 'pendiente' && (_ahora - (_ov.timestamp||0)) > 7200000) {
+        rtdb.ref('autorizaciones/' + _oid).remove().catch(()=>{});
+      }
+    });
     const pendientes = Object.entries(todas)
       .filter(([,v]) => v && v.estado === 'pendiente')
       .map(([id, v]) => ({ id, ...v }))
@@ -9424,18 +9423,15 @@ function _aplicarDescuento(id, autorizadoPor) {
 window['_aplicarDescuento'] = _aplicarDescuento;
 
 function _aplicarCredito(id, _datos) {
-  console.log('[credito-debug] _aplicarCredito llamado, id:', id, 'datos:', JSON.stringify(_datos));
   const vt = findById(db.ventas, id);
-  if (!vt) { console.error('[credito-debug] venta no encontrada para id:', id); return; }
+  if (!vt) { return; }
   // Evitar duplicados: verificar que no exista ya un registro de cobranza para esta venta
   if (vt.cobranzaId || (db.cobranza||[]).some(c => String(c.ventaId) === String(id))) {
-    console.warn('[credito-debug] DUPLICADO — cobranzaId:', vt.cobranzaId, 'existe en cobranza:', (db.cobranza||[]).some(c => String(c.ventaId) === String(id)));
     closeModal();
     showToast('⚠️ Este pedido ya tiene un registro en Cobranza');
     renderVentas();
     return;
   }
-  console.log('[credito-debug] sin duplicado, aplicando crédito...');
   const saldo = vt.saldo != null ? vt.saldo : Math.max(0, vt.total - (vt.anticipo||0));
   const yaPagado = Math.max(0, vt.total - saldo);
   const folioDefault = vt.folioPedido || 'PED-' + String(vt.id).padStart(5,'0');
