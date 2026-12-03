@@ -5816,6 +5816,8 @@ function _origenItemsVenta(vt) {
 // ===================== VENTAS =====================
 // Genera solo las filas + paginación — se usa en renderVentas y en búsqueda parcial
 function _vtRowsHTML() {
+  let _pendingAuthVentaId = null;
+  try { const _pa = JSON.parse(localStorage.getItem('_pendingAuth')||'null'); if (_pa && _pa.replayData && _pa.replayData.ventaId) _pendingAuthVentaId = String(_pa.replayData.ventaId); } catch(_){}
   const isAdmin = session.rol === 'admin';
   const mostrandoCanceladas = isAdmin && (window._mostrarCanceladas || false);
   const filtroEstado = (isAdmin ? (window._ventasFiltroEstado || '') : ((window._ventasFiltroEstado === 'Cancelada') ? '' : (window._ventasFiltroEstado || '')));
@@ -5938,8 +5940,6 @@ window['_normalizarVentasDescuentos'] = _normalizarVentasDescuentos;
 
 function renderVentas(force) {
   _normalizarVentasDescuentos();
-  let _pendingAuthVentaId = null;
-  try { const _pa = JSON.parse(localStorage.getItem('_pendingAuth')||'null'); if (_pa && _pa.replayData && _pa.replayData.ventaId) _pendingAuthVentaId = String(_pa.replayData.ventaId); } catch(_){}
   const el = document.getElementById('page-ventas');
   if (typeof window._vtFiltroFecha === 'undefined') window._vtFiltroFecha = '';
   const isAdmin = session.rol === 'admin';
