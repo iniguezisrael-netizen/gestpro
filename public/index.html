@@ -5860,7 +5860,7 @@ function _vtRowsHTML() {
     ${isAdmin ? `<td><input type="checkbox" class="vt-chk ${vt.estado==='Cancelada'?'vt-cancel-chk':'vt-active-chk'}" data-id="${vt.id}" data-estado="${esc(vt.estado)}" /></td>` : ''}
     <td style="white-space:nowrap">${vt.folioPedido?`<strong style="color:var(--primary)">${esc(vt.folioPedido.replace(/^NOTA DE VENTA-(\d+)$/i,'NV $1'))}</strong>`:`#${vt.id}`}${vt.usoInterno?` <span class="badge badge-yellow" style="font-size:0.65rem;padding:1px 5px">🏷️ Uso interno</span>`:''}</td>
     <td style="white-space:nowrap">${fechaCorta(vt.fecha)}</td>
-    <td><strong>${esc(vt.cliente)}</strong>${vt.ctEmpresa&&vt.ctEmpresa!=='No aplica'?`<div style="font-size:0.78rem;color:#64748b;margin-top:2px">🏢 ${esc(vt.ctEmpresa)}</div>`:''}${vtCreditoAutorizado(vt)?`<div style="margin-top:2px"><span class="badge badge-blue" style="font-size:0.65rem;padding:1px 6px">🔓 crédito</span></div>`:''}</td>
+    <td><strong>${esc(vt.cliente)}</strong>${vt.ctEmpresa&&vt.ctEmpresa!=='No aplica'?`<div style="font-size:0.78rem;color:#64748b;margin-top:2px">🏢 ${esc(vt.ctEmpresa)}</div>`:''}${vtCreditoAutorizado(vt)?`<div style="margin-top:2px"><span class="badge badge-blue" style="font-size:0.65rem;padding:1px 6px">🔓 crédito</span></div>`:''}${_pendingAuthVentaId===String(vt.id)?`<div style="margin-top:2px"><span class="badge" style="font-size:0.65rem;padding:1px 6px;background:#fef9c3;color:#854d0e">⏳ auth pendiente</span></div>`:''}</td>
     ${can(["admin","secretaria"]) ? `<td style="white-space:nowrap;text-align:right">${vt.total!=null?(()=>{const _s=vt.saldo!=null?vt.saldo:vt.total;const _col=_s>0?'#991B1B':'#065F46';return`<span style="font-weight:600;color:${_col}">$${fmt(_s)}</span>`;})():'<span style="color:#cbd5e1">—</span>'}</td>` : ""}
     <td>${vt.estado === 'Entregado'
       ? `<span class="badge badge-green" title="Estado bloqueado — archivar para quitar">✅ Entregado</span>${vt.entregadoPor ? `<div style="font-size:0.65rem;color:#15803d;text-align:center;margin-top:1px;opacity:0.75">${esc(vt.entregadoPor)}</div>` : ''}`
@@ -5922,6 +5922,8 @@ window['_normalizarVentasDescuentos'] = _normalizarVentasDescuentos;
 
 function renderVentas(force) {
   _normalizarVentasDescuentos();
+  let _pendingAuthVentaId = null;
+  try { const _pa = JSON.parse(localStorage.getItem('_pendingAuth')||'null'); if (_pa && _pa.replayData && _pa.replayData.ventaId) _pendingAuthVentaId = String(_pa.replayData.ventaId); } catch(_){}
   const el = document.getElementById('page-ventas');
   if (typeof window._vtFiltroFecha === 'undefined') window._vtFiltroFecha = '';
   const isAdmin = session.rol === 'admin';
@@ -9112,7 +9114,7 @@ function _initAdminAuthListener() {
     // Auto-limpiar orphans: pendiente con más de 2 horas
     const _ahora = Date.now();
     Object.entries(todas).forEach(([_oid, _ov]) => {
-      if (_ov && _ov.estado === 'pendiente' && (_ahora - (_ov.timestamp||0)) > 7200000) {
+      if (_ov && _ov.estado === 'pendiente' && (_ahora - (_ov.timestamp||0)) > 172800000) {
         rtdb.ref('autorizaciones/' + _oid).remove().catch(()=>{});
       }
     });
