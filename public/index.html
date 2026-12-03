@@ -8962,6 +8962,11 @@ let _authPendingRef = null;
 
 async function _crearSolicitudAuth(tipo, contexto, onAprobado, replayData) {
   if (!rtdb) { showToast('❌ Sin conexión a base de datos en tiempo real'); return; }
+  // Bloquear segundo intento si ya hay una solicitud pendiente
+  if (_authPendingRef) {
+    showToast('⏳ Ya hay una solicitud pendiente de respuesta — espera la aprobación del administrador', 'info', 6000);
+    return;
+  }
   closeModal();
   const ref = rtdb.ref('autorizaciones').push();
   const nodeId = ref.key;
@@ -8984,7 +8989,6 @@ async function _crearSolicitudAuth(tipo, contexto, onAprobado, replayData) {
     }));
   } catch(_) {}
   showToast('📱 Solicitud enviada al administrador — esperando respuesta...', 'info', 20000);
-  if (_authPendingRef) { try { _authPendingRef.off('value'); } catch(_){} _authPendingRef = null; }
   let _resolved = false;
   _authPendingRef = rtdb.ref('autorizaciones/' + nodeId);
   _authPendingRef.on('value', snap => {
