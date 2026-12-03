@@ -3101,6 +3101,22 @@ async function doLogin() {
       }
       localStorage.setItem('_rec_last_uid', uid);
     } catch(e) {}
+    // Cargar IDs descartados desde RTDB al localStorage (persisten aunque se limpie el caché)
+    try {
+      if (typeof rtdb !== 'undefined') {
+        rtdb.ref('recDescartados/' + uid).once('value').then(snap => {
+          const _rdData = snap.val() || {};
+          const _rdIds = Object.keys(_rdData).map(String);
+          if (_rdIds.length) {
+            try {
+              const _existing = JSON.parse(localStorage.getItem('_rec_dismissed_ids_' + uid) || '[]');
+              const _merged = [...new Set([..._existing, ..._rdIds])];
+              localStorage.setItem('_rec_dismissed_ids_' + uid, JSON.stringify(_merged));
+            } catch {}
+          }
+        }).catch(() => {});
+      }
+    } catch {}
     // Guardar sesión mínima en sessionStorage: sobrevive navegación QR en la misma pestaña
     try { sessionStorage.setItem("_qs", JSON.stringify({uid, user: u, rol: rdata.rol, nombre: _nombreFmt, exp: Date.now() + 300000})); } catch(_e) {}
     if (window._startIdleTimer) window._startIdleTimer();
@@ -26524,6 +26540,7 @@ function logActividad(accion, detalle) {
       const ids = JSON.parse(localStorage.getItem(_dismissKey()) || '[]');
       if (!ids.includes(String(id))) { ids.push(String(id)); localStorage.setItem(_dismissKey(), JSON.stringify(ids)); }
     } catch {}
+    try { if (typeof rtdb !== 'undefined' && session && session.uid) rtdb.ref('recDescartados/' + session.uid + '/' + String(id)).set(true).catch(()=>{}); } catch {}
   }
   function _isDismissedById(id) {
     try { return JSON.parse(localStorage.getItem(_dismissKey()) || '[]').includes(String(id)); } catch { return false; }
@@ -26534,6 +26551,7 @@ function logActividad(accion, detalle) {
       const ids = JSON.parse(localStorage.getItem(_dismissKey()) || '[]').filter(x => x !== String(id));
       localStorage.setItem(_dismissKey(), JSON.stringify(ids));
     } catch {}
+    try { if (typeof rtdb !== 'undefined' && session && session.uid) rtdb.ref('recDescartados/' + session.uid + '/' + String(id)).remove().catch(()=>{}); } catch {}
   }
 
   function _recKey(c) { return 'cz_' + c.id + '_' + (c.recFecha || '') + '_' + (c.recHora || ''); }
