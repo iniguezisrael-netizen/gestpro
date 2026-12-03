@@ -3133,7 +3133,7 @@ async function doLogin() {
     document.getElementById('app').style.display = 'block';
     initApp();
     // Sync en tiempo real en background (no bloquea) -- ya autenticado, las reglas de Firestore lo permiten
-    loadFromFirebase().catch(() => {});
+    loadFromFirebase().then(() => { if (typeof _checkPendingAuth === 'function') _checkPendingAuth(); }).catch(() => {});
     startRealtimeSync();
   }
   // Arrancar idle timer desde el momento de login
@@ -8960,7 +8960,7 @@ window['_mostrarOpcionesAuth'] = _mostrarOpcionesAuth;
 
 let _authPendingRef = null;
 
-async function _crearSolicitudAuth(tipo, contexto, onAprobado) {
+async function _crearSolicitudAuth(tipo, contexto, onAprobado, replayData) {
   if (!rtdb) { showToast('❌ Sin conexión a base de datos en tiempo real'); return; }
   closeModal();
   const ref = rtdb.ref('autorizaciones').push();
@@ -8977,6 +8977,12 @@ async function _crearSolicitudAuth(tipo, contexto, onAprobado) {
     showToast('❌ Error al enviar solicitud: ' + (e.message||e));
     return;
   }
+  // Guardar en localStorage para recuperar si la página se recarga antes de la respuesta
+  try {
+    localStorage.setItem('_pendingAuth', JSON.stringify({
+      nodeId, tipo, replayData: replayData || null, timestamp: Date.now()
+    }));
+  } catch(_) {}
   showToast('📱 Solicitud enviada al administrador — esperando respuesta...', 'info', 20000);
   if (_authPendingRef) { try { _authPendingRef.off('value'); } catch(_){} _authPendingRef = null; }
   let _resolved = false;
@@ -8988,16 +8994,101 @@ async function _crearSolicitudAuth(tipo, contexto, onAprobado) {
     if (data.estado === 'aprobado') {
       _resolved = true;
       _authPendingRef.off('value'); _authPendingRef = null;
+      try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
       showToast('✅ ¡Autorización aprobada por ' + (data.respondidoPor || 'admin') + '!');
-      try { onAprobado(data.respondidoPor || ''); } catch(e) { console.warn('[auth] callback error:', e); }
+      try { onAprobado(data.respondidoPor || ''); } catch(e) {
+        console.error('[auth] callback error:', e);
+        showToast('⚠️ Error al aplicar autorización: ' + (e.message || e));
+      }
       setTimeout(() => rtdb.ref('autorizaciones/' + nodeId).remove().catch(()=>{}), 5000);
     } else if (data.estado === 'rechazado') {
       _resolved = true;
       _authPendingRef.off('value'); _authPendingRef = null;
+      try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
       showToast('❌ Solicitud rechazada por ' + (data.respondidoPor || 'admin'));
       setTimeout(() => rtdb.ref('autorizaciones/' + nodeId).remove().catch(()=>{}), 5000);
     }
   });
+}
+
+// ── Recuperación de autorización pendiente tras recarga de página ─────────────
+function _replayAuthAction(tipo, replayData, adminNombre) {
+  try {
+    if (tipo === 'otorgar_credito' && replayData) {
+      _aplicarCredito(replayData.ventaId, replayData);
+    } else if (tipo === 'aplicar_descuento' && replayData) {
+      _aplicarDescuento(replayData.ventaId, adminNombre || session.nombre);
+    } else {
+      showToast('⚠️ Autorización aprobada. Repite la acción manualmente si no se aplicó.');
+    }
+  } catch(e) {
+    console.error('[replayAuth] Error:', e);
+    showToast('⚠️ Error al aplicar autorización: ' + (e.message || e));
+  }
+}
+
+function _relistenPendingAuth(nodeId, tipo, replayData) {
+  if (_authPendingRef) { try { _authPendingRef.off('value'); } catch(_){} }
+  let _resolved = false;
+  _authPendingRef = rtdb.ref('autorizaciones/' + nodeId);
+  _authPendingRef.on('value', snap => {
+    if (_resolved) return;
+    const data = snap.val();
+    if (!data) {
+      _resolved = true;
+      _authPendingRef.off('value'); _authPendingRef = null;
+      try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
+      return;
+    }
+    if (data.estado === 'aprobado') {
+      _resolved = true;
+      _authPendingRef.off('value'); _authPendingRef = null;
+      try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
+      showToast('✅ ¡Autorización aprobada por ' + (data.respondidoPor || 'admin') + '!');
+      _replayAuthAction(tipo, replayData, data.respondidoPor || '');
+      setTimeout(() => rtdb.ref('autorizaciones/' + nodeId).remove().catch(()=>{}), 5000);
+    } else if (data.estado === 'rechazado') {
+      _resolved = true;
+      _authPendingRef.off('value'); _authPendingRef = null;
+      try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
+      showToast('❌ Solicitud rechazada por ' + (data.respondidoPor || 'admin'));
+    }
+  });
+}
+
+async function _checkPendingAuth() {
+  if (!rtdb || session.rol === 'admin') return;
+  let pending;
+  try { pending = JSON.parse(localStorage.getItem('_pendingAuth') || 'null'); } catch(_) { return; }
+  if (!pending || !pending.nodeId) return;
+  // Expirar después de 24 horas
+  if (Date.now() - (pending.timestamp || 0) > 86400000) {
+    try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
+    return;
+  }
+  try {
+    const snap = await rtdb.ref('autorizaciones/' + pending.nodeId).once('value');
+    const data = snap.val();
+    if (!data) {
+      // Nodo ya no existe — limpiar
+      try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
+      return;
+    }
+    if (data.estado === 'aprobado') {
+      try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
+      showToast('✅ Autorización previa aprobada por ' + (data.respondidoPor || 'admin') + ' — aplicando...');
+      setTimeout(() => _replayAuthAction(pending.tipo, pending.replayData, data.respondidoPor || ''), 500);
+      setTimeout(() => rtdb.ref('autorizaciones/' + pending.nodeId).remove().catch(()=>{}), 5000);
+    } else if (data.estado === 'rechazado') {
+      try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
+      showToast('❌ Solicitud anterior rechazada por ' + (data.respondidoPor || 'admin'));
+    } else if (data.estado === 'pendiente') {
+      showToast('⏳ Tienes una solicitud de autorización pendiente de respuesta', 'info', 8000);
+      _relistenPendingAuth(pending.nodeId, pending.tipo, pending.replayData);
+    }
+  } catch(e) {
+    console.warn('[checkPendingAuth] Error:', e);
+  }
 }
 window['_crearSolicitudAuth'] = _crearSolicitudAuth;
 
@@ -9106,7 +9197,8 @@ function _ocElegirRemoto(id) {
     nota: vt.folioPedido || ('#' + vt.id),
     cliente: nombre,
     saldo: saldo
-  }, () => _aplicarCredito(id, { encargado: enc, tel, credito: cred, dias, unicaOcasion: unica, pedido }));
+  }, () => _aplicarCredito(id, { encargado: enc, tel, credito: cred, dias, unicaOcasion: unica, pedido }),
+  { ventaId: id, encargado: enc, tel, credito: cred, dias, unicaOcasion: unica, pedido });
 }
 window['_ocElegirRemoto'] = _ocElegirRemoto;
 
@@ -9130,7 +9222,8 @@ function _descElegirRemoto(id) {
     nota: folio,
     cliente: vt.cliente || '',
     descuento: descLabel + (motivo ? ' · ' + motivo : '')
-  }, (adminNombre) => _aplicarDescuento(id, adminNombre || session.nombre));
+  }, (adminNombre) => _aplicarDescuento(id, adminNombre || session.nombre),
+  { ventaId: id });
 }
 window['_descElegirRemoto'] = _descElegirRemoto;
 
