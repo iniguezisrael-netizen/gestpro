@@ -5863,7 +5863,7 @@ function _vtRowsHTML() {
     <td><strong>${esc(vt.cliente)}</strong>${vt.ctEmpresa&&vt.ctEmpresa!=='No aplica'?`<div style="font-size:0.78rem;color:#64748b;margin-top:2px">🏢 ${esc(vt.ctEmpresa)}</div>`:''}${vtCreditoAutorizado(vt)?`<div style="margin-top:2px"><span class="badge badge-blue" style="font-size:0.65rem;padding:1px 6px">🔓 crédito</span></div>`:''}</td>
     ${can(["admin","secretaria"]) ? `<td style="white-space:nowrap;text-align:right">${vt.total!=null?(()=>{const _s=vt.saldo!=null?vt.saldo:vt.total;const _col=_s>0?'#991B1B':'#065F46';return`<span style="font-weight:600;color:${_col}">$${fmt(_s)}</span>`;})():'<span style="color:#cbd5e1">—</span>'}</td>` : ""}
     <td>${vt.estado === 'Entregado'
-      ? `<span class="badge badge-green" title="Estado bloqueado — archivar para quitar">✅ Entregado</span>`
+      ? `<span class="badge badge-green" title="Estado bloqueado — archivar para quitar">✅ Entregado</span>${vt.entregadoPor ? `<div style="font-size:0.65rem;color:#15803d;text-align:center;margin-top:1px;opacity:0.75">${esc(vt.entregadoPor)}</div>` : ''}`
       : can(['admin','secretaria','auxiliar']) && vt.estado !== 'Cancelada' ? `
       <select onchange="_vtEstadoChange(this,${vt.id})" onclick="event.stopPropagation()"
         style="padding:3px 6px;border-radius:12px;font-size:0.78rem;font-weight:600;border:none;cursor:pointer;outline:none;
@@ -9464,6 +9464,7 @@ function _aplicarCredito(id, _datos) {
     usuario: session.nombre
   });
   vt.cobranzaId = cobId;
+  vt.entregadoPor = encargado || session.nombre;
   vt.estado = 'Entregado';
   if (!unicaOcasion) {
     autorizarCreditoCliente(_vtNombreCredito(vt));
