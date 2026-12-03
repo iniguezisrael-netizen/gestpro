@@ -9050,17 +9050,24 @@ function _relistenPendingAuth(nodeId, tipo, replayData) {
       return;
     }
     if (data.estado === 'aprobado') {
+      console.log('[relisten-debug] estado aprobado, ejecutando replayAction');
       _resolved = true;
       _authPendingRef.off('value'); _authPendingRef = null;
       try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
       showToast('✅ ¡Autorización aprobada por ' + (data.respondidoPor || 'admin') + '!');
-      _replayAuthAction(tipo, replayData, data.respondidoPor || '');
+      try {
+        _replayAuthAction(tipo, replayData, data.respondidoPor || '');
+        console.log('[relisten-debug] replayAction OK');
+      } catch(e) { console.error('[relisten-debug] ERROR en replayAction:', e); }
       setTimeout(() => rtdb.ref('autorizaciones/' + nodeId).remove().catch(()=>{}), 5000);
     } else if (data.estado === 'rechazado') {
+      console.log('[relisten-debug] estado rechazado');
       _resolved = true;
       _authPendingRef.off('value'); _authPendingRef = null;
       try { localStorage.removeItem('_pendingAuth'); } catch(_) {}
       showToast('❌ Solicitud rechazada por ' + (data.respondidoPor || 'admin'));
+    } else {
+      console.log('[relisten-debug] listener fired, estado:', data.estado);
     }
   });
 }
@@ -9417,15 +9424,18 @@ function _aplicarDescuento(id, autorizadoPor) {
 window['_aplicarDescuento'] = _aplicarDescuento;
 
 function _aplicarCredito(id, _datos) {
+  console.log('[credito-debug] _aplicarCredito llamado, id:', id, 'datos:', JSON.stringify(_datos));
   const vt = findById(db.ventas, id);
-  if (!vt) return;
+  if (!vt) { console.error('[credito-debug] venta no encontrada para id:', id); return; }
   // Evitar duplicados: verificar que no exista ya un registro de cobranza para esta venta
   if (vt.cobranzaId || (db.cobranza||[]).some(c => String(c.ventaId) === String(id))) {
+    console.warn('[credito-debug] DUPLICADO — cobranzaId:', vt.cobranzaId, 'existe en cobranza:', (db.cobranza||[]).some(c => String(c.ventaId) === String(id)));
     closeModal();
     showToast('⚠️ Este pedido ya tiene un registro en Cobranza');
     renderVentas();
     return;
   }
+  console.log('[credito-debug] sin duplicado, aplicando crédito...');
   const saldo = vt.saldo != null ? vt.saldo : Math.max(0, vt.total - (vt.anticipo||0));
   const yaPagado = Math.max(0, vt.total - saldo);
   const folioDefault = vt.folioPedido || 'PED-' + String(vt.id).padStart(5,'0');
