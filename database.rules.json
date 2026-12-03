@@ -23,6 +23,12 @@
     "autorizaciones": {
       ".read": "auth != null",
       ".write": "auth != null"
+    },
+    "recDescartados": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
     }
   }
 }
