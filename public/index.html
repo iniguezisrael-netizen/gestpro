@@ -5602,10 +5602,16 @@ function _descontarProdVenta(vtItems) {
       const prod = (db.productos||[]).find(x => String(x.id) === String(it._itemId));
       if (prod && prod.cantidad != null) {
         prod.cantidad = Math.max(0, prod.cantidad - (it.cantidad||1));
+        // Dar de baja la ubicación específica si el item la tiene
+        const _fsUpdate = { cantidad: prod.cantidad };
+        if (it._ubicacion && prod.ubicacion) {
+          prod.ubicacion = prod.ubicacion.split(',').map(t=>t.trim()).filter(t=>t!==it._ubicacion).join(', ');
+          _fsUpdate.ubicacion = prod.ubicacion;
+        }
         // Update directo a Firestore para evitar race condition con delta snapshot
         if (FIREBASE_ENABLED && firestore) {
           firestore.collection('productos').doc(String(prod.id))
-            .update({ cantidad: prod.cantidad })
+            .update(_fsUpdate)
             .catch(e => console.warn('[stock] No se pudo actualizar cantidad:', prod.id, e));
         }
       }
