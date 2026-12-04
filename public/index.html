@@ -3731,7 +3731,7 @@ function renderPage(page) {
   else if (page === 'reparaciones') renderReparaciones();
   else if (page === 'cobranza') { if (!can(['admin','secretaria','ventas'])) { navigate('dashboard'); return; } renderCobranza(); }
   else if (page === 'entregas') renderEntregas();
-  else if (page === 'facturas') { renderFacturas(); _sincronizarFacturas(); }
+  else if (page === 'facturas') { if (document.getElementById('tbody-facturas')) { filtrarFacturas(false); } else { renderFacturas(); } _sincronizarFacturas(); }
   else if (page === 'vehiculos') renderVehiculos();
   else if (page === 'produccion') renderProduccion();
   else if (page === 'agenda') { window._agendaNavTs = Date.now(); renderAgenda(); }
@@ -14978,7 +14978,6 @@ function renderFacturas() {
     const _pages = Math.max(1, Math.ceil(lista.length / PG_SIZE));
     const _pgRaw = window._pgState['facturas'] || 0;
     const _pg = Math.max(0, Math.min(_pgRaw, _pages - 1));
-    if (_pg !== _pgRaw) window._pgState['facturas'] = _pg;
     const _total = lista.length;
     const _start = _pg * PG_SIZE;
     const _pagLista = lista.slice(_start, _start + PG_SIZE);
