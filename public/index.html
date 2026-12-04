@@ -6182,6 +6182,11 @@ function _cambiarEstadoVtInline(id, nuevoEstado) {
   } else if (estadoAnterior === 'Reportado') {
     vt.reportadoPor = null;
   }
+  if (nuevoEstado === 'Entregado') {
+    vt.entregadoPor = session.nombre;
+  } else if (estadoAnterior === 'Entregado') {
+    vt.entregadoPor = null;
+  }
   vt.estado = nuevoEstado;
   // Si pasan a Pagada y tenía saldo, limpiar el saldo (el usuario confirma que ya cobró)
   if (nuevoEstado === 'Pagada' && vt.saldo > 0) {
