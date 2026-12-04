@@ -15128,7 +15128,7 @@ function renderFacturas() {
     if (filtro.rfc    && omitir!=='rfc')    lista = lista.filter(f=>(f.rfcReceptor||'') === filtro.rfc);
     if (filtro.tipo   && omitir!=='tipo') {
       if (filtro.tipo === 'SINFOLIO') lista = lista.filter(f=>!f.serie && !f.folio);
-      else if (filtro.tipo === 'CANCELADA') lista = lista.filter(f=>f.cancelada);
+      else if (filtro.tipo === 'CANCELADA') lista = lista.filter(f=>f.cancelada||(f.receptor||'').toUpperCase().includes('CANCELAD'));
       else lista = lista.filter(f=>(f.serie||'').toUpperCase() === filtro.tipo);
     }
     if (filtro.colFolio   && omitir!=='colFolio')   lista = lista.filter(f=>{const _fh=((f.serie||'')+(f.folio||'')+' '+(f.serie||'')+' '+(f.folio||'')+' '+(f.nombreArchivo||'')).toLowerCase();const _ft=filtro.colFolio.toLowerCase();return _fh.includes(_ft)||_fh.includes(_ft.replace(/\s+/g,''));});
