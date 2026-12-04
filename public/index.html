@@ -16745,7 +16745,7 @@ function delCobranza(id) {
 // Modificar (agregar/editar/eliminar): solo Administrador y Secretaria Administrativa.
 // El Auxiliar Administrativo solo puede consultarlo (sin botones de edición).
 function canVerVehiculos() { return can(['admin','secretaria','auxiliar']); }
-function canEditarVehiculos() { return can(['admin','secretaria']); }
+function canEditarVehiculos() { return can(['admin','secretaria','auxiliar']); }
 
 function renderVehiculos() {
   const el = document.getElementById('page-vehiculos');
