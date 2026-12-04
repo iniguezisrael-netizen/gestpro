@@ -15113,7 +15113,7 @@ function renderFacturas() {
 
   // Opciones dinámicas para los filtros de año y RFC
   const _anioActual = new Date().getFullYear();
-  const anios = Array.from({length: _anioActual - 2020 + 1}, (_, i) => String(_anioActual - i));
+  const anios = Array.from({length: _anioActual - 2010 + 1}, (_, i) => String(_anioActual - i));
   const rfcs = [...new Map((db.facturas||[]).filter(f=>f.rfcReceptor).map(f=>[f.rfcReceptor, f.receptor])).entries()].sort((a,b)=>(a[1]||'').localeCompare(b[1]||''));
   const meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
