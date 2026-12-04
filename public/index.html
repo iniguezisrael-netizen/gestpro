@@ -6606,8 +6606,10 @@ function vSelRenderPicker() {
       </div>
       <input id="vsel-qty" type="number" placeholder="Cant." min="1" value="1" style="width:70px;padding:8px;border:1.5px solid var(--border);border-radius:8px" />
       <input id="vsel-price" type="number" placeholder="Precio" min="0" step="0.01" style="width:100px;padding:8px;border:1.5px solid var(--border);border-radius:8px" />
-      <button class="btn btn-success btn-sm" onclick="vSelAddItem()">+ Añadir</button>
-    </div>`;
+      <button id="vsel-btn-add" class="btn btn-success btn-sm" onclick="vSelAddItem()">+ Añadir</button>
+    </div>
+    <div id="vsel-ubic-chips"></div>`;
+  window._vSelUbicSelected = null;
   vSelItemChange();
 }
 window['vSelRenderPicker'] = vSelRenderPicker;
@@ -6656,6 +6658,7 @@ function vSelItemChange() {
   const item = _vSelFindItem(tipo, v('vsel-item'));
   const priceInput = document.getElementById('vsel-price');
   if (item && priceInput) priceInput.value = round2(item.precioPublico||0);
+  _vSelRenderUbicChips(tipo, item);
 }
 window['vSelItemChange'] = vSelItemChange;
 
@@ -6680,6 +6683,48 @@ function vSelHideSugsLater() {
 }
 window['vSelHideSugsLater'] = vSelHideSugsLater;
 
+function _vSelRenderUbicChips(tipo, item) {
+  const cont = document.getElementById('vsel-ubic-chips');
+  const btn = document.getElementById('vsel-btn-add');
+  if (!cont) return;
+  if (tipo !== 'productos' || !item || !item.ubicacion) {
+    cont.innerHTML = '';
+    if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
+    return;
+  }
+  const tokens = item.ubicacion.split(',').map(t => t.trim()).filter(Boolean);
+  if (tokens.length <= 1) {
+    window._vSelUbicSelected = tokens[0] || null;
+    cont.innerHTML = '';
+    if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
+    return;
+  }
+  window._vSelUbicSelected = null;
+  if (btn) { btn.disabled = true; btn.style.opacity = '0.45'; btn.style.cursor = 'not-allowed'; }
+  cont.innerHTML = `<div style="margin-bottom:8px;margin-top:4px">
+    <div style="font-size:0.78rem;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px">📍 Selecciona ubicación</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">
+      ${tokens.map(t => `<button type="button" class="_vsel-ubic-chip" data-ubic="${esc(t)}"
+        style="padding:5px 12px;border-radius:16px;font-size:0.85rem;font-weight:600;cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--text-light);transition:all .15s"
+        onclick="_vSelPickUbic(this,'${esc(t)}')">${esc(t)}</button>`).join('')}
+    </div>
+  </div>`;
+}
+window['_vSelRenderUbicChips'] = _vSelRenderUbicChips;
+
+function _vSelPickUbic(el, ubic) {
+  window._vSelUbicSelected = ubic;
+  document.querySelectorAll('._vsel-ubic-chip').forEach(b => {
+    const sel = b.getAttribute('data-ubic') === ubic;
+    b.style.background = sel ? 'var(--primary)' : 'var(--card)';
+    b.style.color = sel ? '#fff' : 'var(--text-light)';
+    b.style.borderColor = sel ? 'var(--primary)' : 'var(--border)';
+  });
+  const btn = document.getElementById('vsel-btn-add');
+  if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
+}
+window['_vSelPickUbic'] = _vSelPickUbic;
+
 function vSelAddItem() {
   const tipo = v('vsel-tipo');
   const nombre = v('vsel-item').trim();
@@ -6696,7 +6741,8 @@ function vSelAddItem() {
       producto: tipo==='consignacion'?item.producto:item.nombre,
       cantidad: qty, precio: price,
       _tipo: tipo, _itemId: item.id, unidad: tipo==='materia'?(item.unidad||''):'',
-      _consigFolio: tipo==='consignacion'?(item.folio||undefined):undefined
+      _consigFolio: tipo==='consignacion'?(item.folio||undefined):undefined,
+      _ubicacion: (tipo==='productos' && window._vSelUbicSelected) ? window._vSelUbicSelected : undefined
     });
   } else if (tipo === 'materia') {
     // Materia Prima: si no existe en inventario, se agrega como artículo libre, sin descontar stock.
@@ -6834,6 +6880,7 @@ function _invDropShow(inputId, items, mapRef) {
       inp.value = displayNombre;
       mapRef[displayNombre] = item;
       _invDropHide();
+      inp.dispatchEvent(new Event('change'));
     };
     drop.appendChild(row);
   });
@@ -6911,6 +6958,11 @@ function czInvOrigenChange() {
   if (inp) inp.value = '';
   _czInvMap = {};
   _invDropHide();
+  const chips = document.getElementById('czi-inv-ubic-chips');
+  if (chips) chips.innerHTML = '';
+  window._czInvUbicSelected = null;
+  const btn = document.getElementById('czi-inv-btn');
+  if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
 }
 function czInvFillList(q) {
   const origen = document.getElementById('czi-inv-origen')?.value;
@@ -6930,15 +6982,73 @@ function czInvAdd() {
   if (!nombre) { _info('Escribe o selecciona un producto'); return; }
   const item = _czInvMap[nombre];
   const precio = item && typeof item === 'object' ? (item.precioPublico||item.precio||0) : (Number(item)||0);
-  cotizItems.push({ producto:nombre, cantidad:qty, precio:precio, unidad: (item&&item.unidad)||'', pendiente: precio===0||undefined });
+  const _czOrigen = document.getElementById('czi-inv-origen')?.value;
+  cotizItems.push({ producto:nombre, cantidad:qty, precio:precio, unidad: (item&&item.unidad)||'', pendiente: precio===0||undefined,
+    _tipo: (_czOrigen && item && item.id != null) ? _czOrigen : undefined,
+    _itemId: (item && item.id != null) ? item.id : undefined,
+    _ubicacion: (_czOrigen==='productos' && window._czInvUbicSelected) ? window._czInvUbicSelected : undefined
+  });
   document.getElementById('czi-inv-prod').value = '';
   document.getElementById('czi-inv-qty').value = 1;
   _invDropHide();
+  const _czChips = document.getElementById('czi-inv-ubic-chips');
+  if (_czChips) _czChips.innerHTML = '';
+  window._czInvUbicSelected = null;
+  const _czBtn = document.getElementById('czi-inv-btn');
+  if (_czBtn) { _czBtn.disabled = false; _czBtn.style.opacity = ''; _czBtn.style.cursor = ''; }
   updateCotizItems();
 }
 window['czInvOrigenChange'] = czInvOrigenChange;
 window['czInvFillList'] = czInvFillList;
 window['czInvAdd'] = czInvAdd;
+
+function czInvItemSelected() {
+  const origen = document.getElementById('czi-inv-origen')?.value;
+  const nombre = document.getElementById('czi-inv-prod')?.value.trim();
+  const item = nombre ? _czInvMap[nombre] : null;
+  _czInvRenderUbicChips(origen, item);
+}
+window['czInvItemSelected'] = czInvItemSelected;
+function _czInvRenderUbicChips(origen, item) {
+  const cont = document.getElementById('czi-inv-ubic-chips');
+  const btn = document.getElementById('czi-inv-btn');
+  if (!cont) return;
+  if (origen !== 'productos' || !item || !item.ubicacion) {
+    cont.innerHTML = '';
+    if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
+    return;
+  }
+  const tokens = item.ubicacion.split(',').map(t => t.trim()).filter(Boolean);
+  if (tokens.length <= 1) {
+    window._czInvUbicSelected = tokens[0] || null;
+    cont.innerHTML = '';
+    if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
+    return;
+  }
+  window._czInvUbicSelected = null;
+  if (btn) { btn.disabled = true; btn.style.opacity = '0.45'; btn.style.cursor = 'not-allowed'; }
+  cont.innerHTML = `<div style="margin-bottom:8px;margin-top:4px">
+    <div style="font-size:0.78rem;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px">📍 Selecciona ubicación</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">
+      ${tokens.map(t => `<button type="button" class="_czinv-ubic-chip" data-ubic="${esc(t)}"
+        style="padding:5px 12px;border-radius:16px;font-size:0.85rem;font-weight:600;cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--text-light);transition:all .15s"
+        onclick="_czInvPickUbic(this,'${esc(t)}')">${esc(t)}</button>`).join('')}
+    </div>
+  </div>`;
+}
+window['_czInvRenderUbicChips'] = _czInvRenderUbicChips;
+function _czInvPickUbic(el, ubic) {
+  window._czInvUbicSelected = ubic;
+  document.querySelectorAll('._czinv-ubic-chip').forEach(b => {
+    const sel = b.getAttribute('data-ubic') === ubic;
+    b.style.background = sel ? 'var(--primary)' : 'var(--card)';
+    b.style.color = sel ? '#fff' : 'var(--text-light)';
+    b.style.borderColor = sel ? 'var(--primary)' : 'var(--border)';
+  });
+  const btn = document.getElementById('czi-inv-btn');
+  if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
+}
+window['_czInvPickUbic'] = _czInvPickUbic;
 
 function updateVentaItems() {
   const list = document.getElementById('venta-items-list');
@@ -6946,7 +7056,7 @@ function updateVentaItems() {
   list.innerHTML = ventaItems.length ? `<table style="width:100%;font-size:0.85rem;border-collapse:collapse">
     <tr style="background:var(--bg)"><th style="padding:6px">Producto / Concepto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th><th></th></tr>
     ${ventaItems.map((i,idx) => { const _ip=!!i.pendienteCotizar; const _ig=!!i.esGarantia; return `<tr style="border-top:1px solid var(--border)${_ig?';background:#f0fdf4':_ip?';background:#f0f9ff':''}">
-      <td style="padding:4px 6px"><input type="text" value="${esc(i.producto)}" style="width:100%;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem${_ig?';color:#15803d;font-weight:600':_ip?';color:#0369a1;font-weight:600':''}" onchange="ventaItems[${idx}].producto=this.value" />${i._consigFolio?`<div style="font-size:0.68rem;color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:3px;padding:1px 5px;margin-top:2px;display:inline-block">📋 ${esc(i._consigFolio)}</div>`:''}</td>
+      <td style="padding:4px 6px"><input type="text" value="${esc(i.producto)}" style="width:100%;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem${_ig?';color:#15803d;font-weight:600':_ip?';color:#0369a1;font-weight:600':''}" onchange="ventaItems[${idx}].producto=this.value" />${i._consigFolio?`<div style="font-size:0.68rem;color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:3px;padding:1px 5px;margin-top:2px;display:inline-block">📋 ${esc(i._consigFolio)}</div>`:''}${i._ubicacion?`<span style="font-size:0.72rem;background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;border-radius:4px;padding:1px 5px;margin-left:4px">📍 ${esc(i._ubicacion)}</span>`:''}</td>
       <td><input type="number" min="0.01" step="any" value="${i.cantidad}" style="width:60px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem" onchange="_vtItemQty(this,${idx})" />${i.unidad?` <span style="font-size:0.75rem;color:#64748b">${esc(i.unidad)}</span>`:''}</td>
       <td style="padding:6px">${_ig?`<span style="font-weight:700;color:#15803d">🛡️ $0</span>`:_ip?`<span style="font-weight:700;color:#0369a1">Por cotizar</span>`:`<span style="color:#64748b">$${fmt(i.precio)}</span>`}</td>
       <td style="padding:6px;font-weight:600">${_ig?`<span style="color:#15803d">$0</span>`:_ip?`<span style="color:#0369a1">—</span>`:`$${fmt(i.cantidad*i.precio)}`}</td>
@@ -7187,10 +7297,11 @@ function editarPedido(id, folio) {
         <option value="consignacion">Consignación</option>
         <option value="productos">Producto Terminado</option>
       </select>
-      <input id="epi-inv-prod" autocomplete="off" placeholder="Buscar producto..." style="display:none;flex:2;min-width:150px;padding:8px;border:1.5px solid var(--border);border-radius:8px" oninput="epiInvFillList(this.value)" onblur="setTimeout(_invDropHide,150)" />
+      <input id="epi-inv-prod" autocomplete="off" placeholder="Buscar producto..." style="display:none;flex:2;min-width:150px;padding:8px;border:1.5px solid var(--border);border-radius:8px" oninput="epiInvFillList(this.value)" onblur="setTimeout(_invDropHide,150)" onchange="epiInvItemSelected()" />
       <input id="epi-inv-qty" type="number" min="1" value="1" placeholder="Cant." style="display:none;width:70px;padding:8px;border:1.5px solid var(--border);border-radius:8px" />
       <button id="epi-inv-btn" class="btn btn-success btn-sm" style="display:none" onclick="epiInvAdd()">+ Añadir</button>
     </div>
+    <div id="epi-inv-ubic-chips"></div>
     <hr style="margin:10px 0;border:none;border-top:1px solid var(--border)"/>
     <p style="font-size:0.8rem;font-weight:700;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">Detalle de precios (manual)</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
@@ -7305,6 +7416,11 @@ function epiInvOrigenChange() {
   if (inp) inp.value = '';
   _epiInvMap = {};
   _invDropHide();
+  const chips = document.getElementById('epi-inv-ubic-chips');
+  if (chips) chips.innerHTML = '';
+  window._epiInvUbicSelected = null;
+  const btn = document.getElementById('epi-inv-btn');
+  if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
 }
 function epiInvFillList(q) {
   const origen = document.getElementById('epi-inv-origen')?.value;
@@ -7331,15 +7447,69 @@ function epiInvAdd() {
     _newItem._itemId = item.id;
     if (origen === 'consignacion') _newItem._consigFolio = item.folio || undefined;
   }
+  if (origen === 'productos' && window._epiInvUbicSelected) _newItem._ubicacion = window._epiInvUbicSelected;
   ventaItems.push(_newItem);
   document.getElementById('epi-inv-prod').value = '';
   document.getElementById('epi-inv-qty').value = 1;
   _invDropHide();
+  const _epiChips = document.getElementById('epi-inv-ubic-chips');
+  if (_epiChips) _epiChips.innerHTML = '';
+  window._epiInvUbicSelected = null;
+  const _epiBtn = document.getElementById('epi-inv-btn');
+  if (_epiBtn) { _epiBtn.disabled = false; _epiBtn.style.opacity = ''; _epiBtn.style.cursor = ''; }
   updateEditPedidoItems();
 }
 window['epiInvOrigenChange'] = epiInvOrigenChange;
 window['epiInvFillList'] = epiInvFillList;
 window['epiInvAdd'] = epiInvAdd;
+
+function epiInvItemSelected() {
+  const origen = document.getElementById('epi-inv-origen')?.value;
+  const nombre = document.getElementById('epi-inv-prod')?.value.trim();
+  const item = nombre ? _epiInvMap[nombre] : null;
+  _epiInvRenderUbicChips(origen, item);
+}
+window['epiInvItemSelected'] = epiInvItemSelected;
+function _epiInvRenderUbicChips(origen, item) {
+  const cont = document.getElementById('epi-inv-ubic-chips');
+  const btn = document.getElementById('epi-inv-btn');
+  if (!cont) return;
+  if (origen !== 'productos' || !item || !item.ubicacion) {
+    cont.innerHTML = '';
+    if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
+    return;
+  }
+  const tokens = item.ubicacion.split(',').map(t => t.trim()).filter(Boolean);
+  if (tokens.length <= 1) {
+    window._epiInvUbicSelected = tokens[0] || null;
+    cont.innerHTML = '';
+    if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
+    return;
+  }
+  window._epiInvUbicSelected = null;
+  if (btn) { btn.disabled = true; btn.style.opacity = '0.45'; btn.style.cursor = 'not-allowed'; }
+  cont.innerHTML = `<div style="margin-bottom:8px;margin-top:4px">
+    <div style="font-size:0.78rem;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px">📍 Selecciona ubicación</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">
+      ${tokens.map(t => `<button type="button" class="_epiinv-ubic-chip" data-ubic="${esc(t)}"
+        style="padding:5px 12px;border-radius:16px;font-size:0.85rem;font-weight:600;cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--text-light);transition:all .15s"
+        onclick="_epiInvPickUbic(this,'${esc(t)}')">${esc(t)}</button>`).join('')}
+    </div>
+  </div>`;
+}
+window['_epiInvRenderUbicChips'] = _epiInvRenderUbicChips;
+function _epiInvPickUbic(el, ubic) {
+  window._epiInvUbicSelected = ubic;
+  document.querySelectorAll('._epiinv-ubic-chip').forEach(b => {
+    const sel = b.getAttribute('data-ubic') === ubic;
+    b.style.background = sel ? 'var(--primary)' : 'var(--card)';
+    b.style.color = sel ? '#fff' : 'var(--text-light)';
+    b.style.borderColor = sel ? 'var(--primary)' : 'var(--border)';
+  });
+  const btn = document.getElementById('epi-inv-btn');
+  if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; }
+}
+window['_epiInvPickUbic'] = _epiInvPickUbic;
 
 function updateEditPedidoItems() {
   const list = document.getElementById('ep-items-list');
@@ -7347,7 +7517,7 @@ function updateEditPedidoItems() {
   list.innerHTML = ventaItems.length ? `<table style="width:100%;font-size:0.85rem;border-collapse:collapse">
     <tr style="background:var(--bg)"><th style="padding:6px">Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th><th></th></tr>
     ${ventaItems.map((i,idx) => { const _ip = !!i.pendienteCotizar; const _ig=!!i.esGarantia; return `<tr style="border-top:1px solid var(--border)${_ig?';background:#f0fdf4':_ip?';background:#f0f9ff':''}">
-      <td style="padding:4px 6px"><input value="${esc(i.producto)}" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem${_ig?';color:#15803d;font-weight:600':_ip?';color:#0369a1;font-weight:600':''}" onchange="ventaItems[${idx}].producto=this.value" /></td>
+      <td style="padding:4px 6px"><input value="${esc(i.producto)}" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem${_ig?';color:#15803d;font-weight:600':_ip?';color:#0369a1;font-weight:600':''}" onchange="ventaItems[${idx}].producto=this.value" />${i._ubicacion?`<span style="font-size:0.72rem;background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;border-radius:4px;padding:1px 5px;margin-left:4px">📍 ${esc(i._ubicacion)}</span>`:''}</td>
       <td style="padding:4px 6px"><input type="number" value="${i.cantidad}" min="1" style="width:60px;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem" onchange="_epItemQty(this,${idx})" /></td>
       <td style="padding:4px 6px">${_ig ? `<span style="font-weight:700;color:#15803d">🛡️ $0</span>` : _ip ? `<input type="number" disabled placeholder="—" style="width:90px;border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:0.85rem;background:#f8fafc;color:#64748b">` : `<input type="number" value="${i.precio}" min="0" step="0.01" style="width:90px;border:1px solid ${i.precio===0?'var(--danger)':'var(--border)'};border-radius:6px;padding:4px 6px;font-size:0.85rem;font-weight:600" onchange="_epItemPrecio(this,${idx})">`}</td>
       <td style="padding:4px 6px;font-weight:600">${_ig ? `<span style="color:#15803d">$0</span>` : _ip ? `<span style="color:#0369a1;font-size:0.82rem;font-weight:700">—</span>` : `$${fmt(i.cantidad*i.precio)}`}</td>
@@ -11664,10 +11834,11 @@ function openCotizModal(id, templateId) {
             <option value="consignacion">Consignación</option>
             <option value="productos">Producto Terminado</option>
           </select>
-          <input id="czi-inv-prod" autocomplete="off" placeholder="Buscar producto..." style="display:none;flex:2;min-width:150px;padding:8px;border:1.5px solid var(--border);border-radius:8px" oninput="czInvFillList(this.value)" onblur="setTimeout(_invDropHide,150)" />
+          <input id="czi-inv-prod" autocomplete="off" placeholder="Buscar producto..." style="display:none;flex:2;min-width:150px;padding:8px;border:1.5px solid var(--border);border-radius:8px" oninput="czInvFillList(this.value)" onblur="setTimeout(_invDropHide,150)" onchange="czInvItemSelected()" />
           <input id="czi-inv-qty" type="number" min="1" value="1" placeholder="Cant." style="display:none;width:70px;padding:8px;border:1.5px solid var(--border);border-radius:8px" />
           <button id="czi-inv-btn" class="btn btn-success btn-sm" style="display:none" onclick="czInvAdd()">+ Añadir</button>
         </div>
+        <div id="czi-inv-ubic-chips"></div>
         <hr style="margin:10px 0;border:none;border-top:1px solid var(--border)"/>
         <p style="font-size:0.8rem;font-weight:700;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">Detalle de precios (manual)</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;align-items:center">
@@ -11813,7 +11984,7 @@ function updateCotizItems() {
   list.innerHTML = cotizItems.length ? `<table style="width:100%;font-size:0.85rem;border-collapse:collapse">
     <tr style="background:var(--bg)"><th style="padding:6px">Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th><th></th></tr>
     ${cotizItems.map((i,idx) => `<tr style="border-top:1px solid var(--border)">
-      <td style="padding:4px 6px"><input type="text" value="${esc(i.producto)}" style="width:100%;min-width:120px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem" onchange="cotizItems[${idx}].producto=this.value" />${i.pendiente?` <span style="font-size:0.72rem;background:#fef9c3;color:#92400e;border-radius:4px;padding:1px 5px;font-weight:600">Por cotizar</span>`:''}</td>
+      <td style="padding:4px 6px"><input type="text" value="${esc(i.producto)}" style="width:100%;min-width:120px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem" onchange="cotizItems[${idx}].producto=this.value" />${i.pendiente?` <span style="font-size:0.72rem;background:#fef9c3;color:#92400e;border-radius:4px;padding:1px 5px;font-weight:600">Por cotizar</span>`:''}${i._ubicacion?`<span style="font-size:0.72rem;background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;border-radius:4px;padding:1px 5px;margin-left:4px">📍 ${esc(i._ubicacion)}</span>`:''}</td>
       <td><input type="number" min="0.01" step="any" value="${i.cantidad}" style="width:60px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:0.85rem" onchange="_czItemQty(this,${idx})" />${i.unidad?` <span style="font-size:0.75rem;color:#64748b">${esc(i.unidad)}</span>`:''}</td>
       <td><input type="number" min="0" step="any" value="${i.pendiente ? '' : i.precio}" placeholder="${i.pendiente ? 'Precio...' : ''}" style="width:80px;padding:2px 4px;border:1px solid ${i.pendiente?'#d97706':'var(--border)'};border-radius:4px;font-size:0.85rem" onchange="_czItemPrecio(this,${idx})" /></td>
       <td style="padding:6px;font-weight:600">${i.pendiente ? '—' : '$'+fmt(i.cantidad*i.precio)}</td>
