@@ -2593,6 +2593,20 @@ function _startRTDBListenerForCol(colName) {
       }
       // recSnoozeHasta sticky — preservar snooze local aunque RTDB no lo tenga aún
       if ((loc.recSnoozeHasta || 0) > (r.recSnoozeHasta || 0)) r = { ...r, recSnoozeHasta: loc.recSnoozeHasta };
+      // recordatorios[] sticky — preservar hecho=true y snoozeHasta por usuario desde local
+      if (loc.recordatorios && loc.recordatorios.length) {
+        const _srvRecs = r.recordatorios ? [...r.recordatorios] : [];
+        loc.recordatorios.forEach(locEntry => {
+          const idx = _srvRecs.findIndex(x => x.uid === locEntry.uid);
+          if (idx >= 0) {
+            if (locEntry.hecho === true && !_srvRecs[idx].hecho) _srvRecs[idx] = { ..._srvRecs[idx], hecho: true };
+            if ((locEntry.snoozeHasta||0) > (_srvRecs[idx].snoozeHasta||0)) _srvRecs[idx] = { ..._srvRecs[idx], snoozeHasta: locEntry.snoozeHasta };
+          } else {
+            _srvRecs.push(locEntry);
+          }
+        });
+        r = { ...r, recordatorios: _srvRecs };
+      }
       // sinMinimo sticky-false: si local=false y RTDB=true, preservar local
       if (loc.sinMinimo === false && r.sinMinimo === true) {
         r = { ...r, sinMinimo: false };
@@ -2771,6 +2785,18 @@ function _startSingleCollectionListener(colName) {
               result = { ...result, recHecho: true };
             }
             if (localItem && (localItem.recSnoozeHasta || 0) > (result.recSnoozeHasta || 0)) result = { ...result, recSnoozeHasta: localItem.recSnoozeHasta };
+            // recordatorios[] sticky — preservar hecho=true y snoozeHasta por usuario
+            if (localItem && localItem.recordatorios && localItem.recordatorios.length) {
+              const _srvRecs14 = result.recordatorios ? [...result.recordatorios] : [];
+              localItem.recordatorios.forEach(locEntry => {
+                const idx = _srvRecs14.findIndex(x => x.uid === locEntry.uid);
+                if (idx >= 0) {
+                  if (locEntry.hecho === true && !_srvRecs14[idx].hecho) _srvRecs14[idx] = { ..._srvRecs14[idx], hecho: true };
+                  if ((locEntry.snoozeHasta||0) > (_srvRecs14[idx].snoozeHasta||0)) _srvRecs14[idx] = { ..._srvRecs14[idx], snoozeHasta: locEntry.snoozeHasta };
+                } else { _srvRecs14.push(locEntry); }
+              });
+              result = { ...result, recordatorios: _srvRecs14 };
+            }
             // Preservar estados OK/NA de reportes si el servidor tiene items vacíos (snapshot de caché)
             if (localItem && localItem.items && localItem.items.some(i => i.estado) &&
                 result.items && result.items.length && !result.items.some(i => i.estado)) {
@@ -2874,6 +2900,18 @@ function _startSingleCollectionListener(colName) {
                 merged.recHecho = true;
               }
               if ((localItem.recSnoozeHasta || 0) > (merged.recSnoozeHasta || 0)) merged.recSnoozeHasta = localItem.recSnoozeHasta;
+              // recordatorios[] sticky — preservar hecho=true y snoozeHasta por usuario
+              if (localItem.recordatorios && localItem.recordatorios.length) {
+                const _srvRecs14b = merged.recordatorios ? [...merged.recordatorios] : [];
+                localItem.recordatorios.forEach(locEntry => {
+                  const idx = _srvRecs14b.findIndex(x => x.uid === locEntry.uid);
+                  if (idx >= 0) {
+                    if (locEntry.hecho === true && !_srvRecs14b[idx].hecho) _srvRecs14b[idx] = { ..._srvRecs14b[idx], hecho: true };
+                    if ((locEntry.snoozeHasta||0) > (_srvRecs14b[idx].snoozeHasta||0)) _srvRecs14b[idx] = { ..._srvRecs14b[idx], snoozeHasta: locEntry.snoozeHasta };
+                  } else { _srvRecs14b.push(locEntry); }
+                });
+                merged.recordatorios = _srvRecs14b;
+              }
               finalData = merged;
             }
             if (idx >= 0) { arr[idx] = finalData; } else {
@@ -3636,7 +3674,7 @@ function _updateAgendaBadge() {
   const hoy = new Date().toISOString().slice(0,10);
   const _nowHHMM = new Date().toTimeString().slice(0,5);
   const recCount = can(['admin','secretaria','auxiliar']) && session.rol !== 'almacenista'
-    ? (db.cotizaciones||[]).filter(c => c.recFecha && !c.recHecho && !(c.recSnoozeHasta && c.recSnoozeHasta > Date.now()) && (c.recFecha < hoy || (c.recFecha === hoy && (!c.recHora || c.recHora <= _nowHHMM))) && (session.rol === 'admin' && window._adminVerTodos ? true : (c.recUsuario || c.usuario) === session.nombre)).length
+    ? (db.cotizaciones||[]).filter(c => { const rec = _getMyRec(c); return rec.fecha && !rec.hecho && !(rec.snoozeHasta && rec.snoozeHasta > Date.now()) && (rec.fecha < hoy || (rec.fecha === hoy && (!rec.hora || rec.hora <= _nowHHMM))); }).length
     : 0;
   const persCount = (db.recordatoriosPersonales||[]).filter(p => !p.completado && p.fecha && p.fecha <= hoy && !(p.snoozeHasta && p.snoozeHasta > Date.now()) && p.usuarioId === session.uid).length;
   const total = recCount + persCount;
@@ -3826,7 +3864,7 @@ function renderDashboard() {
     ${can(['admin','secretaria','auxiliar']) && session.rol !== 'almacenista' ? (()=>{
       const esAdmin = session.rol === 'admin';
       const _nowHHMM = new Date().toTimeString().slice(0,5);
-      const recCount = (db.cotizaciones||[]).filter(c => c.recFecha && !c.recHecho && !(c.recSnoozeHasta && c.recSnoozeHasta > Date.now()) && (c.recFecha < today() || (c.recFecha === today() && (!c.recHora || c.recHora <= _nowHHMM))) && (esAdmin && window._adminVerTodos ? true : (c.recUsuario || c.usuario) === session.nombre)).length;
+      const recCount = (db.cotizaciones||[]).filter(c => { const rec = _getMyRec(c); return rec.fecha && !rec.hecho && !(rec.snoozeHasta && rec.snoozeHasta > Date.now()) && (rec.fecha < today() || (rec.fecha === today() && (!rec.hora || rec.hora <= _nowHHMM))); }).length;
       const persCount = (db.recordatoriosPersonales||[]).filter(p => !p.completado && p.fecha && p.fecha <= today() && !(p.snoozeHasta && p.snoozeHasta > Date.now()) && p.usuarioId === session.uid).length;
       const total = recCount + persCount;
       if (!total) return '';
@@ -10970,9 +11008,10 @@ function _czRowsHTML() {
   window._czTotalFilt = _czAll.length;
   const _czPage = _pg('cotiz', _czAll);
   const rows = _czAll.length ? _czPage.map(c => {
-    const esMiRec = (c.recUsuario || c.usuario) === session.nombre;
+    const _czMyRecRow = _getMyRec(c);
+    const esMiRec = !!_czMyRecRow.fecha;
     const mostrarRec = puedeVerRec && (esAdmin ? (window._adminVerTodos || esMiRec) : esMiRec);
-    const recVencido = mostrarRec && c.recFecha && !c.recHecho && c.recFecha < today() && !(c.recSnoozeHasta && c.recSnoozeHasta > Date.now());
+    const recVencido = mostrarRec && _czMyRecRow.fecha && !_czMyRecRow.hecho && _czMyRecRow.fecha < today() && !(_czMyRecRow.snoozeHasta && _czMyRecRow.snoozeHasta > Date.now());
     const recHoy     = mostrarRec && c.recFecha && !c.recHecho && c.recFecha === today() && !(c.recSnoozeHasta && c.recSnoozeHasta > Date.now());
     const recPend    = mostrarRec && c.recFecha && !c.recHecho && c.recFecha > today();
     const buscable = [c.cliente, c.ctEmpresa, c.ctCelular, c.ctTelFijo].filter(v=>v && v!=='No aplica').join(' ').toLowerCase();
@@ -11671,21 +11710,22 @@ function openCotizModal(id, templateId) {
       
     </div>
     <div class="form-group"><label>Notas / Condiciones</label><textarea id="cz-notas" rows="2" placeholder="Condiciones de pago, tiempos de entrega...">${esc(cEdit?cEdit.notas||'':'')}</textarea></div>
+    ${(()=>{const _cze=cEdit?_getMyRec(cEdit):{};window.__czMyRec=_cze;return'';})()}
     <details style="margin:10px 0">
       <summary style="cursor:pointer;font-size:0.8rem;font-weight:700;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px;padding:4px 0">🔔 Recordatorio de Seguimiento <span style="font-weight:400;text-transform:none;letter-spacing:0">(clic para abrir)</span></summary>
       <div style="margin-top:8px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-          <div class="form-group"><label>Fecha para llamar</label><input id="cz-rec-fecha" type="date" value="${esc(cEdit&&cEdit.recFecha?cEdit.recFecha:'')}" /></div>
+          <div class="form-group"><label>Fecha para llamar</label><input id="cz-rec-fecha" type="date" value="${esc(cEdit&&__czMyRec.fecha?__czMyRec.fecha:'')}" /></div>
           <div class="form-group"><label>Hora (opcional)</label>
             <div style="display:flex;align-items:center;gap:8px">
-              <input id="cz-rec-hora" type="time" style="flex:1" value="${esc(cEdit&&cEdit.recHora&&cEdit.recHora!=='Todo el día'?cEdit.recHora:'')}" ${cEdit&&cEdit.recHora==='Todo el día'?'disabled':''} />
+              <input id="cz-rec-hora" type="time" style="flex:1" value="${esc(cEdit&&__czMyRec.hora&&__czMyRec.hora!=='Todo el día'?__czMyRec.hora:'')}" ${cEdit&&__czMyRec.hora==='Todo el día'?'disabled':''} />
               <label style="display:flex;align-items:center;gap:4px;font-size:0.78rem;color:var(--text-light);white-space:nowrap;cursor:pointer">
-                <input type="checkbox" id="cz-rec-todoeldia" ${cEdit&&cEdit.recHora==='Todo el día'?'checked':''} onchange="czToggleTodoElDia()" style="width:auto;padding:0" /> Todo el día
+                <input type="checkbox" id="cz-rec-todoeldia" ${cEdit&&__czMyRec.hora==='Todo el día'?'checked':''} onchange="czToggleTodoElDia()" style="width:auto;padding:0" /> Todo el día
               </label>
             </div>
           </div>
         </div>
-        <div class="form-group"><label>Nota del recordatorio</label><input id="cz-rec-nota" value="${esc(cEdit&&cEdit.recNota?cEdit.recNota:'')}" placeholder="Ej. Confirmar medidas, preguntar por anticipo..." /></div>
+        <div class="form-group"><label>Nota del recordatorio</label><input id="cz-rec-nota" value="${esc(cEdit&&__czMyRec.nota?__czMyRec.nota:'')}" placeholder="Ej. Confirmar medidas, preguntar por anticipo..." /></div>
       </div>
     </details>
   `, [
@@ -11836,19 +11876,28 @@ function saveCotiz(id) {
     forro: v('cz-forro'), color: v('cz-color'),
     observaciones: v('cz-observaciones'),
     notas: v('cz-notas'),
-    recFecha: v('cz-rec-fecha'),
-    recHora: document.getElementById('cz-rec-todoeldia')?.checked ? 'Todo el día' : v('cz-rec-hora'),
-    recNota: v('cz-rec-nota'),
-    recHecho: existente?.recHecho || false,
     items: JSON.parse(JSON.stringify(cotizItems)), total,
     iva: masIvaS, ivaMode: ivaModeS, subtotal: subtotalCz, ivaAmount: ivaAmtS,
     fotos: [..._tempFotosCz],
     usuario: id ? (existente?.usuario || session.nombre) : session.nombre,
     usuarioRol: id ? (existente?.usuarioRol || session.rol) : session.rol
   };
-  // Si el usuario cambió la fecha del recordatorio y no está hecho, limpiar descarte de localStorage
-  if (obj.recFecha && obj.recFecha !== existente?.recFecha && !obj.recHecho) {
-    window._undismissById && window._undismissById(String(obj.id));
+  // Recordatorio: leer del form y guardar en el array por usuario
+  const _czRecFecha = v('cz-rec-fecha');
+  const _czRecHora = document.getElementById('cz-rec-todoeldia')?.checked ? 'Todo el día' : v('cz-rec-hora');
+  const _czRecNota = v('cz-rec-nota');
+  const _czPrevRec = existente ? _getMyRec(existente) : {};
+  if (_czRecFecha || _czPrevRec.fecha) {
+    _setMyRec(obj, {
+      fecha: _czRecFecha,
+      hora: _czRecHora,
+      nota: _czRecNota,
+      hecho: _czPrevRec.hecho || false,
+      snoozeHasta: (_czRecFecha && _czRecFecha !== _czPrevRec.fecha) ? null : (_czPrevRec.snoozeHasta||0)
+    });
+    if (_czRecFecha && _czRecFecha !== _czPrevRec.fecha && !_czPrevRec.hecho) {
+      window._undismissById && window._undismissById(String(obj.id));
+    }
   }
   const _czDbIdx = (db.cotizaciones || []).findIndex(x => String(x.id) === String(id || obj.id));
   if (_czDbIdx >= 0) db.cotizaciones[_czDbIdx] = obj; else db.cotizaciones.push(obj);
@@ -13219,31 +13268,64 @@ function _doPedidoPDF(vt, logoB64, logoW, logoH, fontB64) {
   }
 }
 
+// ── HELPERS RECORDATORIOS POR USUARIO ──────────────────────────────────
+function _getMyRec(c) {
+  if (!c || typeof session === 'undefined' || !session) return { fecha:'', hora:'', nota:'', hecho:false, snoozeHasta:0 };
+  if (c.recordatorios && c.recordatorios.length) {
+    const e = c.recordatorios.find(x => x.uid === session.uid);
+    return e || { fecha:'', hora:'', nota:'', hecho:false, snoozeHasta:0 };
+  }
+  if (c.recFecha && (c.recUsuario === session.nombre || (!c.recUsuario && c.usuario === session.nombre))) {
+    return { uid: session.uid, nombre: session.nombre,
+      fecha: c.recFecha, hora: c.recHora||'', nota: c.recNota||'',
+      hecho: !!c.recHecho, snoozeHasta: c.recSnoozeHasta||0 };
+  }
+  return { fecha:'', hora:'', nota:'', hecho:false, snoozeHasta:0 };
+}
+function _setMyRec(c, fields) {
+  if (!c || typeof session === 'undefined' || !session) return;
+  if (!c.recordatorios) c.recordatorios = [];
+  const idx = c.recordatorios.findIndex(x => x.uid === session.uid);
+  if (idx >= 0) {
+    c.recordatorios[idx] = { ...c.recordatorios[idx], ...fields };
+  } else {
+    c.recordatorios.push({ uid: session.uid, nombre: session.nombre, fecha:'', hora:'', nota:'', hecho:false, snoozeHasta:0, ...fields });
+  }
+  if (c.recUsuario === session.nombre || (!c.recUsuario && c.usuario === session.nombre)) {
+    c.recFecha = ''; c.recHora = ''; c.recNota = ''; c.recHecho = false; c.recSnoozeHasta = null; c.recUsuario = '';
+  }
+}
+
 function editarRecordatorio(id) {
   const c = findById(db.cotizaciones, id);
   if (!c) return;
+  const _myRec = _getMyRec(c);
+  const _rFecha = _myRec.fecha && _myRec.fecha < today() ? today() : (_myRec.fecha||'');
+  const _rHora  = _myRec.hora||'';
+  const _rNota  = _myRec.nota||'';
+  const _rHecho = !!_myRec.hecho;
   showModal(`🔔 Recordatorio — #${c.id} ${esc(c.cliente)}`, `
-    ${c.recFecha && c.recFecha < today() ? `<div style="background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:0.8rem;color:#92400e">⚠️ Este recordatorio estaba vencido. La fecha se actualizó a hoy automáticamente.</div>` : ''}
+    ${_myRec.fecha && _myRec.fecha < today() ? `<div style="background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:0.8rem;color:#92400e">⚠️ Este recordatorio estaba vencido. La fecha se actualizó a hoy automáticamente.</div>` : ''}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
       <button type="button" onclick="(function(){var d=new Date();d.setDate(d.getDate()+1);document.getElementById('er-fecha').value=d.toISOString().slice(0,10);})()" style="padding:4px 10px;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb;cursor:pointer;font-size:0.8rem">Mañana</button>
       <button type="button" onclick="(function(){var d=new Date();d.setDate(d.getDate()+7);document.getElementById('er-fecha').value=d.toISOString().slice(0,10);})()" style="padding:4px 10px;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb;cursor:pointer;font-size:0.8rem">1 semana</button>
       <button type="button" onclick="(function(){var d=new Date();d.setDate(d.getDate()+14);document.getElementById('er-fecha').value=d.toISOString().slice(0,10);})()" style="padding:4px 10px;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb;cursor:pointer;font-size:0.8rem">2 semanas</button>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      <div class="form-group"><label>Fecha</label><input id="er-fecha" type="date" value="${esc(c.recFecha && c.recFecha < today() ? today() : c.recFecha||'')}" /></div>
+      <div class="form-group"><label>Fecha</label><input id="er-fecha" type="date" value="${esc(_rFecha)}" /></div>
       <div class="form-group"><label>Hora (opcional)</label>
         <div style="display:flex;align-items:center;gap:8px">
-          <input id="er-hora" type="time" style="flex:1" value="${esc(c.recHora&&c.recHora!=='Todo el día'?c.recHora:'')}" ${c.recHora==='Todo el día'?'disabled':''} />
+          <input id="er-hora" type="time" style="flex:1" value="${esc(_rHora&&_rHora!=='Todo el día'?_rHora:'')}" ${_rHora==='Todo el día'?'disabled':''} />
           <label style="display:flex;align-items:center;gap:4px;font-size:0.78rem;color:var(--text-light);white-space:nowrap;cursor:pointer">
-            <input type="checkbox" id="er-todoeldia" ${c.recHora==='Todo el día'?'checked':''} onchange="const i=document.getElementById('er-hora');if(this.checked){i.value='';i.disabled=true;}else{i.disabled=false;}" style="width:auto;padding:0" /> Todo el día
+            <input type="checkbox" id="er-todoeldia" ${_rHora==='Todo el día'?'checked':''} onchange="const i=document.getElementById('er-hora');if(this.checked){i.value='';i.disabled=true;}else{i.disabled=false;}" style="width:auto;padding:0" /> Todo el día
           </label>
         </div>
       </div>
     </div>
-    <div class="form-group"><label>Nota</label><input id="er-nota" value="${esc(c.recNota||'')}" placeholder="Ej. Confirmar medidas, preguntar por anticipo..." /></div>
+    <div class="form-group"><label>Nota</label><input id="er-nota" value="${esc(_rNota)}" placeholder="Ej. Confirmar medidas, preguntar por anticipo..." /></div>
     <div style="margin-top:4px">
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;cursor:pointer">
-        <input type="checkbox" id="er-hecho" ${c.recHecho?'checked':''} style="width:auto;padding:0" /> Marcar como hecho
+        <input type="checkbox" id="er-hecho" ${_rHecho?'checked':''} style="width:auto;padding:0" /> Marcar como hecho
       </label>
     </div>
   `, [
@@ -13253,16 +13335,14 @@ function editarRecordatorio(id) {
       const hora = todoElDia ? 'Todo el día' : document.getElementById('er-hora').value;
       const nota = document.getElementById('er-nota').value.trim();
       const hecho = document.getElementById('er-hecho').checked;
-      c.recFecha = fecha; c.recHora = hora; c.recNota = nota; c.recHecho = hecho; c.recUsuario = session.nombre;
-      // Si se reprogramó a fecha futura o hoy, limpiar snooze para que aparezca en el panel
-      if (fecha >= today() && !hecho) c.recSnoozeHasta = null;
-      // Quitar descarte de localStorage si se re-activa el recordatorio
+      const snoozeHasta = (fecha >= today() && !hecho) ? null : (_getMyRec(c).snoozeHasta||0);
+      _setMyRec(c, { fecha, hora, nota, hecho, snoozeHasta });
       if (!hecho) window._undismissById && window._undismissById(c.id);
       saveDb('cotizaciones'); closeModal(); renderCotizaciones();
       if(document.getElementById('page-dashboard')?.classList.contains('active'))renderDashboard();
     }},
     { label: '🗑️ Quitar recordatorio', cls: 'btn-danger', action: () => {
-      c.recFecha = ''; c.recHora = ''; c.recNota = ''; c.recHecho = false;
+      _setMyRec(c, { fecha:'', hora:'', nota:'', hecho:false, snoozeHasta:0 });
       saveDb('cotizaciones'); closeModal(); renderCotizaciones();
     }},
     { label: 'Cancelar', cls: 'btn-secondary', action: closeModal }
@@ -13271,14 +13351,12 @@ function editarRecordatorio(id) {
 
 function _descartarTodosRecs() {
   const hoy = today();
-  const esAdmin = session.rol === 'admin';
-  const filtroUser = esAdmin ? (window._recAgAdminFilter || '') : session.nombre;
   const manana = new Date(); manana.setDate(manana.getDate()+1); manana.setHours(8,0,0,0);
-  (db.cotizaciones||[]).filter(c =>
-    c.recFecha && !c.recHecho && c.recFecha <= hoy &&
-    (filtroUser ? (c.recUsuario||c.usuario) === filtroUser : true)
-  ).forEach(c => {
-    c.recSnoozeHasta = manana.getTime();
+  (db.cotizaciones||[]).filter(c => {
+    const rec = _getMyRec(c);
+    return rec.fecha && !rec.hecho && rec.fecha <= hoy && (rec.snoozeHasta||0) <= Date.now();
+  }).forEach(c => {
+    _setMyRec(c, { snoozeHasta: manana.getTime() });
   });
   saveDb('cotizaciones');
   renderAgenda();
@@ -13306,7 +13384,7 @@ function _posponerRec(id, tipo) {
   if (tipo === 'cotizacion') {
     const c = findById(db.cotizaciones, id);
     if (!c) return;
-    c.recFecha = fechaStr; c.recSnoozeHasta = null;
+    _setMyRec(c, { fecha: fechaStr, snoozeHasta: null });
     saveDb('cotizaciones');
   } else {
     const c = (db.cobranza||[]).find(x => x.id === id);
@@ -13319,7 +13397,7 @@ function _posponerRec(id, tipo) {
 function marcarRecHecho(id) {
   const c = findById(db.cotizaciones, id);
   if (!c) return;
-  c.recHecho = true;
+  _setMyRec(c, { hecho: true });
   saveDb('cotizaciones');
   if (document.getElementById('page-cotizaciones')?.classList.contains('active')) renderCotizaciones();
 }
@@ -13327,7 +13405,7 @@ function marcarRecHecho(id) {
 function desmarcarRecHecho(id) {
   const c = findById(db.cotizaciones, id);
   if (!c) return;
-  c.recHecho = false;
+  _setMyRec(c, { hecho: false });
   window._undismissById && window._undismissById(id); // reactivar recordatorio
   saveDb('cotizaciones'); renderCotizaciones();
 }
@@ -22490,15 +22568,26 @@ function renderAgenda() {
     if (window._persAdminFilter === undefined) window._persAdminFilter = esAdmin ? session.uid : '';
     const _nowHHMM = new Date().toTimeString().slice(0,5);
     // ── Seguimiento ─────────────────────────────────────────────────────────
-    const _allSeg = (db.cotizaciones||[]).filter(c => c.recFecha && !c.recHecho);
-    const _mySeg  = _allSeg.filter(c => esAdmin ? (window._recAgAdminFilter ? (c.recUsuario||c.usuario) === window._recAgAdminFilter : true) : (c.recUsuario||c.usuario) === session.nombre);
+    // Para admin con filtro por usuario: necesitamos buscar en el array de recordatorios
+    const _getRecForUser = (c, nombre) => {
+      if (c.recordatorios && c.recordatorios.length) return c.recordatorios.find(x => x.nombre === nombre) || null;
+      if (c.recFecha && (c.recUsuario === nombre || (!c.recUsuario && c.usuario === nombre))) {
+        return { fecha: c.recFecha, hora: c.recHora||'', nota: c.recNota||'', hecho: !!c.recHecho, snoozeHasta: c.recSnoozeHasta||0 };
+      }
+      return null;
+    };
+    const _allSeg = (db.cotizaciones||[]).filter(c => { const rec = _getMyRec(c); return rec.fecha && !rec.hecho; });
+    const _mySeg  = esAdmin && window._recAgAdminFilter
+      ? (db.cotizaciones||[]).filter(c => { const rec = _getRecForUser(c, window._recAgAdminFilter); return rec && rec.fecha && !rec.hecho; })
+      : _allSeg;
     const _recUsuarios = esAdmin ? [...new Set([
-      ...(db.cotizaciones||[]).filter(c=>c.recFecha).map(c=>c.recUsuario||c.usuario||'').filter(u=>u),
+      ...(db.cotizaciones||[]).filter(c=>c.recFecha||(c.recordatorios&&c.recordatorios.length)).map(c=>c.recUsuario||c.usuario||'').filter(u=>u),
       ...(_rolesParaCaja||[]).filter(u=>u.rol==='secretaria'||u.rol==='auxiliar').map(u=>u.nombre).filter(n=>n)
     ])].sort() : [];
-    const segsV   = _mySeg.filter(c => !(c.recSnoozeHasta && c.recSnoozeHasta > Date.now()) && (c.recFecha < hoy || (c.recFecha === hoy && (!c.recHora || c.recHora <= _nowHHMM)))).sort((a,b)=>a.recFecha.localeCompare(b.recFecha)||(a.recHora||'').localeCompare(b.recHora||''));
-    const segsP   = _mySeg.filter(c => !(c.recSnoozeHasta && c.recSnoozeHasta > Date.now()) && (c.recFecha > hoy || (c.recFecha === hoy && c.recHora && c.recHora > _nowHHMM))).sort((a,b)=>a.recFecha.localeCompare(b.recFecha)||(a.recHora||'').localeCompare(b.recHora||''));
-    const segsSnz = _mySeg.filter(c => c.recSnoozeHasta && c.recSnoozeHasta > Date.now()).sort((a,b)=>(a.recSnoozeHasta||0)-(b.recSnoozeHasta||0));
+    const _getSegRec = (c) => esAdmin && window._recAgAdminFilter ? (_getRecForUser(c, window._recAgAdminFilter)||{}) : _getMyRec(c);
+    const segsV   = _mySeg.filter(c => { const r=_getSegRec(c); return !(r.snoozeHasta && r.snoozeHasta > Date.now()) && (r.fecha < hoy || (r.fecha === hoy && (!r.hora || r.hora <= _nowHHMM))); }).sort((a,b)=>(_getSegRec(a).fecha||'').localeCompare(_getSegRec(b).fecha||'')||(_getSegRec(a).hora||'').localeCompare(_getSegRec(b).hora||''));
+    const segsP   = _mySeg.filter(c => { const r=_getSegRec(c); return !(r.snoozeHasta && r.snoozeHasta > Date.now()) && (r.fecha > hoy || (r.fecha === hoy && r.hora && r.hora > _nowHHMM)); }).sort((a,b)=>(_getSegRec(a).fecha||'').localeCompare(_getSegRec(b).fecha||'')||(_getSegRec(a).hora||'').localeCompare(_getSegRec(b).hora||''));
+    const segsSnz = _mySeg.filter(c => { const r=_getSegRec(c); return r.snoozeHasta && r.snoozeHasta > Date.now(); }).sort((a,b)=>(_getSegRec(a).snoozeHasta||0)-(_getSegRec(b).snoozeHasta||0));
     // ── Personales ──────────────────────────────────────────────────────────
     const _allPers = (db.recordatoriosPersonales||[]);
     const _myPers  = esAdmin ? (!window._recAgAdminFilter ? _allPers : window._persAdminFilter ? _allPers.filter(p => p.usuarioId === window._persAdminFilter) : _allPers.filter(p => (p.usuarioNombre||'') === window._recAgAdminFilter)) : _allPers.filter(p => p.usuarioId === session.uid);
@@ -22546,16 +22635,19 @@ function renderAgenda() {
       return texts.some(t => _strip(t||'').includes(qs));
     }
     function _segRowV(c) {
-      if (!_matches([c.cliente,c.ctEmpresa,String(c.id),c.recNota])) return '';
-      return `<div class="rec-row"><div class="rec-stripe" style="background:#dc2626"></div><div class="rec-body"><div class="rec-title">${_hl(c.cliente,_q)}${c.ctEmpresa?` <span style="font-weight:400;color:#64748b;font-size:0.78rem">${_hl(c.ctEmpresa,_q)}</span>`:''}` + '<span style="font-size:0.62rem;background:#dbeafe;color:#1e40af;border-radius:4px;padding:0 5px;margin-left:5px;font-weight:500">seguimiento</span>' + `</div><div class="rec-meta">⚠️ ${c.recFecha===hoy?'<b style="color:#dc2626">Hoy</b>':fechaLarga(c.recFecha)}${c.recHora?' · '+fmtRecHora(c.recHora):''}  <span style="color:#94a3b8">#${c.id}</span></div>${c.recNota?`<div class="rec-nota">${_hl(c.recNota,_q)}</div>`:''}</div><div class="rec-actions"><button onclick="_abrirModalPosponer(${c.id},'seg')" style="font-size:0.72rem;padding:3px 10px;background:#1d4ed8;color:white;border:none;border-radius:5px;cursor:pointer;font-weight:500">💤 Posponer</button><button class="btn btn-outline btn-sm" onclick="verCotiz(${c.id})">Ver</button><button onclick="marcarRecHecho(${c.id});renderAgenda()" style="background:#16a34a;color:white;border:none;border-radius:5px;padding:3px 8px;font-size:0.75rem;cursor:pointer">✓</button></div></div>`;
+      const _sr = _getSegRec(c);
+      if (!_matches([c.cliente,c.ctEmpresa,String(c.id),_sr.nota])) return '';
+      return `<div class="rec-row"><div class="rec-stripe" style="background:#dc2626"></div><div class="rec-body"><div class="rec-title">${_hl(c.cliente,_q)}${c.ctEmpresa?` <span style="font-weight:400;color:#64748b;font-size:0.78rem">${_hl(c.ctEmpresa,_q)}</span>`:''}` + '<span style="font-size:0.62rem;background:#dbeafe;color:#1e40af;border-radius:4px;padding:0 5px;margin-left:5px;font-weight:500">seguimiento</span>' + `</div><div class="rec-meta">⚠️ ${_sr.fecha===hoy?'<b style="color:#dc2626">Hoy</b>':fechaLarga(_sr.fecha)}${_sr.hora?' · '+fmtRecHora(_sr.hora):''}  <span style="color:#94a3b8">#${c.id}</span></div>${_sr.nota?`<div class="rec-nota">${_hl(_sr.nota,_q)}</div>`:''}</div><div class="rec-actions"><button onclick="_abrirModalPosponer(${c.id},'seg')" style="font-size:0.72rem;padding:3px 10px;background:#1d4ed8;color:white;border:none;border-radius:5px;cursor:pointer;font-weight:500">💤 Posponer</button><button class="btn btn-outline btn-sm" onclick="verCotiz(${c.id})">Ver</button><button onclick="marcarRecHecho(${c.id});renderAgenda()" style="background:#16a34a;color:white;border:none;border-radius:5px;padding:3px 8px;font-size:0.75rem;cursor:pointer">✓</button></div></div>`;
     }
     function _segRowP(c) {
-      if (!_matches([c.cliente,c.ctEmpresa,String(c.id),c.recNota])) return '';
-      return `<div class="rec-row"><div class="rec-stripe" style="background:#2563eb"></div><div class="rec-body"><div class="rec-title">${_hl(c.cliente,_q)}${c.ctEmpresa?` <span style="font-weight:400;color:#64748b;font-size:0.78rem">${_hl(c.ctEmpresa,_q)}</span>`:''}</div><div class="rec-meta">📅 ${fechaLarga(c.recFecha)}${c.recHora?' · '+fmtRecHora(c.recHora):''}  <span style="color:#94a3b8">#${c.id}</span></div>${c.recNota?`<div class="rec-nota">${_hl(c.recNota,_q)}</div>`:''}</div><div class="rec-actions"><button class="btn btn-outline btn-sm" onclick="editarRecordatorio(${c.id})">✏️</button><button class="btn btn-outline btn-sm" onclick="verCotiz(${c.id})">Ver</button></div></div>`;
+      const _sr = _getSegRec(c);
+      if (!_matches([c.cliente,c.ctEmpresa,String(c.id),_sr.nota])) return '';
+      return `<div class="rec-row"><div class="rec-stripe" style="background:#2563eb"></div><div class="rec-body"><div class="rec-title">${_hl(c.cliente,_q)}${c.ctEmpresa?` <span style="font-weight:400;color:#64748b;font-size:0.78rem">${_hl(c.ctEmpresa,_q)}</span>`:''}</div><div class="rec-meta">📅 ${fechaLarga(_sr.fecha)}${_sr.hora?' · '+fmtRecHora(_sr.hora):''}  <span style="color:#94a3b8">#${c.id}</span></div>${_sr.nota?`<div class="rec-nota">${_hl(_sr.nota,_q)}</div>`:''}</div><div class="rec-actions"><button class="btn btn-outline btn-sm" onclick="editarRecordatorio(${c.id})">✏️</button><button class="btn btn-outline btn-sm" onclick="verCotiz(${c.id})">Ver</button></div></div>`;
     }
     function _segRowSnz(c) {
-      if (!_matches([c.cliente,c.ctEmpresa,String(c.id),c.recNota])) return '';
-      return `<div class="rec-row"><div class="rec-stripe" style="background:#7c3aed"></div><div class="rec-body"><div class="rec-title">${_hl(c.cliente,_q)}${c.ctEmpresa?` <span style="font-weight:400;color:#64748b;font-size:0.78rem">${_hl(c.ctEmpresa,_q)}</span>`:''}</div><div class="rec-meta">💤 ${_fmtSnz(c.recSnoozeHasta)}  <span style="color:#94a3b8">#${c.id}</span></div>${c.recNota?`<div class="rec-nota">${_hl(c.recNota,_q)}</div>`:''}</div><div class="rec-actions"><button class="btn btn-outline btn-sm" onclick="editarRecordatorio(${c.id})">✏️</button><button class="btn btn-outline btn-sm" onclick="verCotiz(${c.id})">Ver</button></div></div>`;
+      const _sr = _getSegRec(c);
+      if (!_matches([c.cliente,c.ctEmpresa,String(c.id),_sr.nota])) return '';
+      return `<div class="rec-row"><div class="rec-stripe" style="background:#7c3aed"></div><div class="rec-body"><div class="rec-title">${_hl(c.cliente,_q)}${c.ctEmpresa?` <span style="font-weight:400;color:#64748b;font-size:0.78rem">${_hl(c.ctEmpresa,_q)}</span>`:''}</div><div class="rec-meta">💤 ${_fmtSnz(_sr.snoozeHasta||c.recSnoozeHasta)}  <span style="color:#94a3b8">#${c.id}</span></div>${_sr.nota?`<div class="rec-nota">${_hl(_sr.nota,_q)}</div>`:''}</div><div class="rec-actions"><button class="btn btn-outline btn-sm" onclick="editarRecordatorio(${c.id})">✏️</button><button class="btn btn-outline btn-sm" onclick="verCotiz(${c.id})">Ver</button></div></div>`;
     }
     function _persRow(p, tipo) {
       if (!_matches([p.titulo,p.descripcion,p.usuarioNombre])) return '';
@@ -22837,7 +22929,7 @@ window._confirmarPosponer = async function(id, tipo) {
   if (tipo === 'seg') {
     const c = findById(db.cotizaciones, id);
     if (!c) return;
-    c.recFecha = fecha; c.recHora = hora; c.recSnoozeHasta = null;
+    _setMyRec(c, { fecha, hora, snoozeHasta: null });
     saveDb('cotizaciones');
   } else {
     const ts = new Date(fecha + 'T' + hora).getTime();
@@ -26630,6 +26722,22 @@ function logActividad(accion, detalle) {
     return ahora.getHours() > hh || (ahora.getHours() === hh && ahora.getMinutes() >= mm);
   }
 
+  function _vencidoParaMi(c) {
+    // Versión per-user de _vencido — usa _getMyRec en lugar de campos top-level
+    if (_isDismissedById(c.id)) return false;
+    const rec = _getMyRec(c);
+    if (!rec.fecha || rec.hecho) return false;
+    if ((rec.snoozeHasta||0) > Date.now()) return false;
+    try { const _s = _getSnooze(); const _k = _recKey(c); if (_s[_k] && _s[_k] > Date.now()) return false; } catch(e) {}
+    const hoy = today();
+    if (rec.fecha > hoy) return false;
+    if (rec.fecha < hoy) return true;
+    if (!rec.hora || rec.hora === 'Todo el día') return true;
+    const [hh, mm] = rec.hora.split(':').map(Number);
+    const ahora = new Date();
+    return ahora.getHours() > hh || (ahora.getHours() === hh && ahora.getMinutes() >= mm);
+  }
+
   function _checkRecordatorios() {
     if (!db || !session) return;
     const esAdmin = session.rol === 'admin';
@@ -26638,12 +26746,16 @@ function logActividad(accion, detalle) {
     if (typeof window._popupRecModo === 'undefined') window._popupRecModo = 'mios';
     const _modo = window._popupRecModo;
     const pendientes = (db.cotizaciones || []).filter(c => {
-      if (!_vencido(c)) return false;
-      const _recOwner = (c.recUsuario || c.usuario);
-      if (!esAdmin) return _recOwner === session.nombre || c.usuario === session.nombre;
-      if (_modo === 'mios') return _recOwner === session.nombre;
+      if (!_vencidoParaMi(c)) return false;
+      if (!esAdmin) return true; // _vencidoParaMi ya filtra por usuario actual
+      if (_modo === 'mios') { const rec = _getMyRec(c); return rec.fecha && !rec.hecho; }
       if (_modo === 'todos') return true;
-      return _recOwner === _modo;
+      // filtro por nombre de usuario específico (para admin)
+      if (c.recordatorios && c.recordatorios.length) {
+        const entry = c.recordatorios.find(x => x.nombre === _modo);
+        return entry && entry.fecha && !entry.hecho && (_vencidoParaMi(c) || true);
+      }
+      return (c.recUsuario || c.usuario) === _modo && _vencido(c);
     });
     // También revisar recordatorios personales vencidos del usuario actual
     const _hoyStr = today();
@@ -26752,7 +26864,8 @@ function logActividad(accion, detalle) {
       <div id="_rec-body" style="flex:1;overflow-y:auto">
         ${items.map(c => {
           const hoy = typeof today === 'function' ? today() : new Date().toISOString().slice(0,10);
-          const vencido = c.recFecha < hoy;
+          const _popRec = _getMyRec(c);
+          const vencido = _popRec.fecha < hoy;
           const dotCls = vencido ? 'vencido' : 'hoy';
           const tiempoLabel = vencido
             ? `<span style="color:#ef4444;font-size:0.72rem">Vencido</span>`
@@ -26763,10 +26876,10 @@ function logActividad(accion, detalle) {
             <div style="flex:1;min-width:0">
               <div style="font-weight:600;font-size:0.83rem;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.cliente)}</div>
               <div style="font-size:0.72rem;color:#64748b;margin-top:1px">
-                ${c.recHora && c.recHora!=='Todo el día' ? c.recHora+' · ' : ''}${tiempoLabel}
+                ${_popRec.hora && _popRec.hora!=='Todo el día' ? _popRec.hora+' · ' : ''}${tiempoLabel}
                 ${esAdmin && c.usuario ? ` · <span style="color:#7c3aed">${esc(c.usuario)}</span>` : ''}
               </div>
-              ${c.recNota ? `<div style="font-size:0.76rem;color:#475569;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.recNota)}</div>` : ''}
+              ${_popRec.nota ? `<div style="font-size:0.76rem;color:#475569;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(_popRec.nota)}</div>` : ''}
               <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap">
                 <button onclick="window._recAbrir(${c.id})" style="font-size:0.7rem;padding:2px 8px;border:1px solid #cbd5e1;border-radius:5px;background:white;color:#2563eb;cursor:pointer">Abrir</button>
                 <button onclick="window._recDescartar('${k}',${c.id})" style="font-size:0.7rem;padding:2px 8px;border:1px solid #fca5a5;border-radius:5px;background:#fff5f5;color:#dc2626;cursor:pointer">Descartar</button>
@@ -26952,9 +27065,10 @@ function logActividad(accion, detalle) {
     const selVal = sel.value;
     const cot = db && findById(db.cotizaciones, id);
     if (!cot) return;
+    let _newSnooze;
     if (selVal === 'tomorrow') {
       const tom = new Date(); tom.setDate(tom.getDate()+1); tom.setHours(8,0,0,0);
-      cot.recSnoozeHasta = tom.getTime();
+      _newSnooze = tom.getTime();
     } else if (selVal === 'manual') {
       const inp = btn.closest('.rec-item')?.querySelector('._rec-manual-inp');
       if (!inp || !inp.value) { alert('Selecciona una fecha'); return; }
@@ -26963,13 +27077,17 @@ function logActividad(accion, detalle) {
       const timeStr = allDay ? '08:00:00' : (tv.length === 5 ? tv + ':00' : tv);
       const d = new Date(inp.value + 'T' + timeStr);
       if (isNaN(d.getTime())) { alert('Fecha inválida'); return; }
-      cot.recSnoozeHasta = d.getTime();
+      _newSnooze = d.getTime();
     } else {
-      cot.recSnoozeHasta = Date.now() + parseInt(selVal) * 60000;
+      _newSnooze = Date.now() + parseInt(selVal) * 60000;
     }
+    _setMyRec(cot, { snoozeHasta: _newSnooze });
     // Escritura directa para garantizar persistencia
-    if (firestore) firestore.collection('cotizaciones').doc(String(cot.id))
-      .update({ recSnoozeHasta: cot.recSnoozeHasta }).catch(() => {});
+    if (firestore) {
+      const _recArr16 = cot.recordatorios || [];
+      firestore.collection('cotizaciones').doc(String(cot.id))
+        .update({ recordatorios: _recArr16, recSnoozeHasta: cot.recSnoozeHasta }).catch(() => {});
+    }
     saveDb('cotizaciones');
     const row = btn.closest('.rec-item');
     if (row) {
@@ -27060,21 +27178,22 @@ function logActividad(accion, detalle) {
     if (!cot || !selVal) return;
     if (selVal === 'tomorrow') {
       const tom = new Date(); tom.setDate(tom.getDate()+1); tom.setHours(8,0,0,0);
-      cot.recSnoozeHasta = tom.getTime();
+      _setMyRec(cot, { snoozeHasta: tom.getTime() });
     } else if (selVal === 'manual') {
       const dv = document.getElementById('_rec-modal-manual-date')?.value;
       if (!dv) { alert('Selecciona una fecha'); return; }
       const allDay = document.getElementById('_rec-modal-allday')?.checked !== false;
       const tv = document.getElementById('_rec-modal-manual-time')?.value || '08:00';
       // Mover la fecha real del recordatorio (no snooze temporal)
-      cot.recFecha = dv;
-      cot.recHora = allDay ? '' : tv;
-      cot.recSnoozeHasta = null;
+      _setMyRec(cot, { fecha: dv, hora: allDay ? '' : tv, snoozeHasta: null });
     } else {
-      cot.recSnoozeHasta = Date.now() + parseInt(selVal) * 60000;
+      _setMyRec(cot, { snoozeHasta: Date.now() + parseInt(selVal) * 60000 });
     }
-    if (firestore) firestore.collection('cotizaciones').doc(String(cot.id))
-      .update({ recSnoozeHasta: cot.recSnoozeHasta }).catch(() => {});
+    if (firestore) {
+      const _recArr17 = cot.recordatorios || [];
+      firestore.collection('cotizaciones').doc(String(cot.id))
+        .update({ recordatorios: _recArr17, recSnoozeHasta: cot.recSnoozeHasta }).catch(() => {});
+    }
     saveDb('cotizaciones');
     const banner = document.getElementById('_rec-modal-banner');
     if (banner) { banner.innerHTML = `<span style="color:#1d4ed8;font-size:0.83rem">⏰ Recordatorio pospuesto.</span>`; }
