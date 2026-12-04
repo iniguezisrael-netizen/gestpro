@@ -5667,6 +5667,50 @@ function _regresarStockCancel(vt) {
   }
 }
 
+function _pedirUbicacionRegreso(items) {
+  const relevantes = (items||[]).filter(it =>
+    it._tipo === 'productos' && it._itemId != null && it._ubicacion
+  );
+  if (!relevantes.length) return;
+  const filas = relevantes.map((it, i) => `
+    <div class="form-group" style="margin-bottom:12px">
+      <label style="font-size:0.85rem;color:var(--text-muted,#475569)">${esc(it.producto)}</label>
+      <input id="ubr-${i}" type="text" value="${esc(it._ubicacion)}"
+        placeholder="Ej: E2, G3..." style="margin-top:4px" />
+      <small style="color:#94a3b8;font-size:0.75rem">Ubicación original: ${esc(it._ubicacion)}</small>
+    </div>
+  `).join('');
+  showModal('📦 Ubicación de regreso', `
+    <div style="padding:8px 0">
+      <p style="font-size:0.9rem;color:var(--text-muted,#475569);margin-bottom:16px">
+        ¿A qué ubicación regresan estos productos?<br>
+        <small style="color:#94a3b8">Déjalo vacío si aún no lo sabes.</small>
+      </p>
+      ${filas}
+    </div>
+  `, [
+    { label: '✓ Confirmar', cls: 'btn-primary', action: () => {
+      relevantes.forEach((it, i) => {
+        const val = (document.getElementById(`ubr-${i}`)?.value || '').trim();
+        if (!val) return;
+        const prod = (db.productos||[]).find(x => String(x.id) === String(it._itemId));
+        if (!prod) return;
+        const tokens = prod.ubicacion ? prod.ubicacion.split(',').map(t=>t.trim()).filter(Boolean) : [];
+        if (!tokens.includes(val)) tokens.push(val);
+        prod.ubicacion = tokens.join(', ');
+        if (FIREBASE_ENABLED && firestore) {
+          firestore.collection('productos').doc(String(prod.id))
+            .update({ ubicacion: prod.ubicacion })
+            .catch(e => console.warn('[ubicacion] No se pudo actualizar:', prod.id, e));
+        }
+      });
+      saveDb(['productos']);
+      closeModal();
+    }},
+    { label: 'Sin ubicación', cls: 'btn-secondary', action: closeModal }
+  ]);
+}
+
 // Corrige manualmente el stock de una venta ya pagada (uso admin)
 function _corregirStockVenta(vtId) {
   if (!can(['admin'])) return;
@@ -10255,6 +10299,7 @@ function cancelarVenta(id) {
   if (vt.estado === 'Cancelada') { _info('Esta venta ya está cancelada.'); return; }
 
   const _doCancelar = (autorizadoPor) => {
+    const _necesitaUbicacion = vt._nuevaLogicaProd === false;
     _regresarStockCancel(vt);
     vt.estado = 'Cancelada';
     vt.canceladaPor = autorizadoPor || session.nombre;
@@ -10262,6 +10307,7 @@ function cancelarVenta(id) {
     saveDb(['ventas','productos','materia','consignacion']); renderVentas();
     closeModal();
     setTimeout(() => _procesarDevolucionCajaCancel(vt), 200);
+    if (_necesitaUbicacion) setTimeout(() => _pedirUbicacionRegreso(vt.items), 500);
   };
 
   if (can(['admin'])) {
@@ -10316,6 +10362,7 @@ async function confirmarCancelConPass(id) {
     if (errEl) { errEl.style.display = 'block'; errEl.textContent = 'Usuario o contraseña incorrectos'; }
     return;
   }
+  const _necesitaUbicacion2 = vt._nuevaLogicaProd === false;
   _regresarStockCancel(vt);
   vt.estado = 'Cancelada';
   vt.canceladaPor = `${esc(session.nombre)} (auth: ${adminLogin})`;
@@ -10323,6 +10370,7 @@ async function confirmarCancelConPass(id) {
   saveDb(['ventas','productos','materia']); renderVentas();
   closeModal();
   setTimeout(() => _procesarDevolucionCajaCancel(vt), 200);
+  if (_necesitaUbicacion2) setTimeout(() => _pedirUbicacionRegreso(vt.items), 500);
 }
 
 // ── TICKET ──
@@ -10842,6 +10890,8 @@ function _devConfirmar(id) {
         if (inv) inv.cantidad = (inv.cantidad||0) + qty;
       }
     });
+    // Preguntar ubicación de regreso para Productos Terminados con _ubicacion
+    setTimeout(() => _pedirUbicacionRegreso(seleccion.map(x => x.item)), 300);
 
     // 2) Reducir el total por el VALOR de los artículos devueltos (no por el reembolso en efectivo).
     //    El reembolso reduce el anticipo (lo que ya se pagó). El saldo se recalcula.
