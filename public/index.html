@@ -16002,6 +16002,11 @@ function filtrarFacturas(resetPage, _desdeTexto) {
   if (!window._pgState) window._pgState = {};
   if (resetPage !== false) window._pgState['facturas'] = 0;
   const tbody = document.getElementById('tbody-facturas');
+  // Canceladas sin período → pedir que seleccionen mes/año
+  if (filtro.tipo === 'CANCELADA' && !filtro.mes) {
+    if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:40px 16px;color:#92400e;background:#fefce8;font-size:0.85rem">📅 Selecciona un <strong>mes y año</strong> para ver las facturas canceladas de ese período.</td></tr>';
+    return;
+  }
   // Búsqueda global → cuando no hay mes seleccionado (año es opcional, filtra dentro)
   if ((filtro.nombre || filtro.folio) && !filtro.mes && window._factMetaCargado && window._htmlTablaFacturasMeta) {
     if (tbody) tbody.innerHTML = window._htmlTablaFacturasMeta(filtro.nombre, filtro.anio, filtro.folio);
