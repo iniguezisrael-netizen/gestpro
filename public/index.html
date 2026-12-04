@@ -16002,10 +16002,21 @@ function filtrarFacturas(resetPage, _desdeTexto) {
   if (!window._pgState) window._pgState = {};
   if (resetPage !== false) window._pgState['facturas'] = 0;
   const tbody = document.getElementById('tbody-facturas');
-  // Canceladas sin período → pedir que seleccionen mes/año
+  // Canceladas sin mes → cargar todos los meses del año o pedir año
   if (filtro.tipo === 'CANCELADA' && !filtro.mes) {
-    if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:40px 16px;color:#92400e;background:#fefce8;font-size:0.85rem">📅 Selecciona un <strong>mes y año</strong> para ver las facturas canceladas de ese período.</td></tr>';
-    return;
+    if (!filtro.anio) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:40px 16px;color:#92400e;background:#fefce8;font-size:0.85rem">📅 Selecciona un <strong>año</strong> para ver las facturas canceladas.</td></tr>';
+      return;
+    }
+    if (!window._factPeriodosLoaded) window._factPeriodosLoaded = new Set();
+    const _mesesAnio = ['01','02','03','04','05','06','07','08','09','10','11','12'];
+    const _pendientes = _mesesAnio.filter(m => !window._factPeriodosLoaded.has(filtro.anio + '_' + m));
+    if (_pendientes.length) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:40px 16px;color:#94a3b8;font-size:0.85rem">⏳ Cargando períodos de ' + filtro.anio + '... (' + (12 - _pendientes.length) + '/12)</td></tr>';
+      _pendientes.forEach(m => _cargarFacturasPeriodo(filtro.anio, m));
+      return;
+    }
+    // Todos los meses cargados → continuar al filtro normal
   }
   // Búsqueda global → cuando no hay mes seleccionado (año es opcional, filtra dentro)
   if ((filtro.nombre || filtro.folio) && !filtro.mes && window._factMetaCargado && window._htmlTablaFacturasMeta) {
