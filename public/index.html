@@ -2712,6 +2712,7 @@ function _startSingleCollectionListener(colName) {
   const _LS_FRESH_MS = 15 * 60 * 1000;
   if (!FS_ARRAY_COLS.includes(colName) && !FS_STATIC_COLS.includes(colName) &&
       !_colListenerDeferred.has(colName) &&
+      !FS_CRITICAL_COLS.includes(colName) &&
       _isFreshCol(colName, _LS_FRESH_MS) && (db[colName] || []).length > 0) {
     _syncInitialized[colName] = true;
     _colListenerDeferred.add(colName);
