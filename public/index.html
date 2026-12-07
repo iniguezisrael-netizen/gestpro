@@ -16188,9 +16188,15 @@ function verFactura(id) {
   ].filter(Boolean));
 }
 
-function cancelarFactura(id) {
+async function cancelarFactura(id) {
   let f = db.facturas.find(x=>x.id===id);
   if (!f) f = db.facturas.find(x=>String(x.id)===String(id));
+  if (!f && rtdb && RTDB_DUAL_WRITE) {
+    try {
+      const snap = await rtdb.ref('db/facturas/' + String(id)).once('value');
+      if (snap.exists()) { f = snap.val(); db.facturas.push(f); }
+    } catch(e) { console.warn('[cancelarFactura] RTDB load:', e); }
+  }
   if (!f) { _toast('Error: factura no encontrada.', 'warn'); return; }
   _confirm('¿Marcar esta factura como CANCELADA?\nEsta acción es definitiva y no se puede revertir.', () => {
     f.cancelada = true;
