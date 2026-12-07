@@ -23551,6 +23551,7 @@ async function savePersonalRec(id) {
     _info('⚠️ No se pudo guardar en la nube. Verifica tu conexión e intenta de nuevo.');
   }
   renderAgenda();
+  if (typeof window._checkRecordatorios === 'function') window._checkRecordatorios();
 }
 
 async function marcarPersonalHecho(id) {
