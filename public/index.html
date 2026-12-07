@@ -1690,6 +1690,7 @@ function _metaDeFactura(f) {
     receptor:f.receptor||'',rfcReceptor:f.rfcReceptor||'',total:f.total||0,
     tieneXml:!!f.tieneXml,tienePdf:!!f.tienePdf,uuid:f.uuid||'',nombreArchivo:f.nombreArchivo||'',
     xmlUrl:f.xmlUrl||'',pdfUrl:f.pdfUrl||'',
+    cancelada:!!f.cancelada,
     conceptosTexto:(f.conceptos||[]).map(c=>c.descripcion||'').join(' ')};
 }
 async function _migrarMetaDesdeLocalStorage() {
@@ -15397,7 +15398,7 @@ function renderFacturas() {
       const _meses=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
       const _mLabel=_anio&&_mes?' '+(_meses[parseInt(_mes,10)-1]||_mes)+' '+_anio:'';
       return '<tr>'
-        +'<td>'+esc((f.serie||'')+(f.folio||'-'))+'</td>'
+        +'<td>'+esc((f.serie||'')+(f.folio||'-'))+(f.cancelada?'<br><span style="font-size:0.68rem;font-weight:600;color:#dc2626;background:#fee2e2;border-radius:4px;padding:1px 6px;letter-spacing:0.04em">CANCELADA</span>':'')+'</td>'
         +'<td>'+(f.fecha?f.fecha.substring(0,10):'-')+'</td>'
         +'<td>'+esc(f.receptor||'-')+'</td>'
         +'<td>'+esc(f.rfcReceptor||'-')+'</td>'
@@ -16200,6 +16201,7 @@ async function cancelarFactura(id) {
   if (!f) { _toast('Error: factura no encontrada.', 'warn'); return; }
   _confirm('¿Marcar esta factura como CANCELADA?\nEsta acción es definitiva y no se puede revertir.', () => {
     f.cancelada = true;
+    if (window._facturasMeta) { const _mf = window._facturasMeta.find(m => String(m.id) === String(f.id)); if (_mf) _mf.cancelada = true; }
     saveDb('facturas');
     _rtdbSaveFactura(f).catch(()=>{});
     try { if (firestore) firestore.collection('facturas').doc(String(f.id)).update({ cancelada: true }).catch(()=>{}); } catch(e) {}
@@ -16876,6 +16878,15 @@ function registrarAbonoCobranza(id) {
           .catch(e => console.error('[cobranza→venta sync] FS patch error:', e));
       }
     }
+  }
+
+  // Guard extendido + write targetizado al doc específico en RTDB
+  // Evita que el RTDB listener pise el abono con datos viejos antes de que
+  // _rtdbWriteCollection (escribe toda la colección, lento) termine.
+  if (RTDB_DUAL_WRITE && rtdb) {
+    if (!window._ownWriteUntilByCol) window._ownWriteUntilByCol = {};
+    window._ownWriteUntilByCol['cobranza'] = Date.now() + 10000;
+    rtdb.ref('db/cobranza/' + String(c.id)).set(c).catch(() => {});
   }
 
   const colsSave = ['cobranza', ...(caja ? ['cajas'] : []), ...(c.ventaId ? ['ventas','consignacion'] : [])];
