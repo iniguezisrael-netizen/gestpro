@@ -9736,7 +9736,7 @@ function _aplicarDescuento(id, autorizadoPor) {
   saveDb(['ventas','cobranza']);
   closeModal();
   renderVentas();
-  _ok(`✅ Descuento de $${fmt(monto)} aplicado. Nuevo total: $${fmt(vt.total)}`);
+  _toast(`✅ Descuento de $${fmt(monto)} aplicado. Nuevo total: $${fmt(vt.total)}`, 'ok');
 }
 window['_aplicarDescuento'] = _aplicarDescuento;
 
@@ -16184,20 +16184,21 @@ function verFactura(id) {
     f.tieneXml?{ label:'📥 XML', cls:'btn-secondary', style:'background:#15803d;color:#fff;border-color:#15803d', action:()=>descargarXml(id) }:null,
     can(['admin','secretaria'])?{ label:'🗑️ Eliminar', cls:'btn-danger', action:()=>delFactura(id) }:null,
     (!f.cancelada && can(['admin','secretaria']))?{ label:'🚫 Cancelar factura', cls:'btn-danger', style:'background:#b91c1c;border-color:#b91c1c', action:()=>{ closeModal(); cancelarFactura(id); } }:null,
-    { label:'Cerrar', cls:'btn-secondary', action:()=>{ closeModal(); renderVentas(); } }
+    { label:'Cerrar', cls:'btn-secondary', action:()=>{ closeModal(); renderFacturas(); } }
   ].filter(Boolean));
 }
 
 function cancelarFactura(id) {
-  const f = db.facturas.find(x=>x.id===id);
-  if (!f) return;
+  let f = db.facturas.find(x=>x.id===id);
+  if (!f) f = db.facturas.find(x=>String(x.id)===String(id));
+  if (!f) { _toast('Error: factura no encontrada.', 'warn'); return; }
   _confirm('¿Marcar esta factura como CANCELADA?\nEsta acción es definitiva y no se puede revertir.', () => {
     f.cancelada = true;
     saveDb('facturas');
     _rtdbSaveFactura(f).catch(()=>{});
     try { if (firestore) firestore.collection('facturas').doc(String(f.id)).update({ cancelada: true }).catch(()=>{}); } catch(e) {}
     renderFacturas();
-    _ok('Factura marcada como cancelada.');
+    _toast('✅ Factura marcada como cancelada.', 'ok');
   }, null, { ok:'Sí, cancelar' });
 }
 
