@@ -2713,12 +2713,6 @@ function _startSingleCollectionListener(colName) {
     return; // sin listener permanente, sin unsub que registrar
   }
 
-  // ── RTDB listener (preferido sobre Firestore para reducir lecturas) ─────────
-  if (rtdb && RTDB_DUAL_WRITE) {
-    const _rtdbUnsub = _startRTDBListenerForCol(colName);
-    if (_rtdbUnsub) { _syncUnsubscribers.push(_rtdbUnsub); return; }
-  }
-
   if (!firestore) return; // fallback: sin Firestore disponible, no continuar
   let unsub;
 
