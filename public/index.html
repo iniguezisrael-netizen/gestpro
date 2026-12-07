@@ -6216,7 +6216,7 @@ function _cambiarEstadoVtInline(id, nuevoEstado) {
     vt.reportadoPor = null;
   }
   if (nuevoEstado === 'Entregado') {
-    vt.entregadoPor = session.nombre;
+    vt.entregadoPor = session.rol==='admin'?'Administrador':session.rol==='secretaria'?'Secretaria':'Auxiliar';
   } else if (estadoAnterior === 'Entregado') {
     vt.entregadoPor = null;
   }
