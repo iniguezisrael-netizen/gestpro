@@ -23039,7 +23039,7 @@ function renderAgenda() {
     }
     // ── Render ──────────────────────────────────────────────────────────────
     const _tab = window._recTabView || 'semana';
-    const _tabContent = _tab==='semana'?_buildSemana():_tab==='mes'?_buildMes():_buildHoy();
+    const _tabContent = _q ? _listaHTML : (_tab==='semana'?_buildSemana():_tab==='mes'?_buildMes():_buildHoy());
     const _userNameToUid = {};
     _persUsuarios.forEach(u => { _userNameToUid[u.n] = u.id; });
     (db.users||[]).forEach(u => { if (u.nombre && u.uid) _userNameToUid[u.nombre] = u.uid; });
@@ -23505,7 +23505,8 @@ async function savePersonalRec(id) {
       if (p.id !== id) return p;
       // Si tenía atendido:true y cambió la fecha u hora → resetear para que vuelva al popup
       const _limpiarAtendido = p.atendido && (fecha !== p.fecha || (hora||null) !== (p.hora||null));
-      return {...p, titulo, fecha, hora:hora||null, descripcion:descripcion||null, imagenes:imagenes.length?imagenes:undefined, periodicidad, atendido: _limpiarAtendido ? false : (p.atendido||false)};
+      const _limpiarSnooze = fecha !== p.fecha;
+      return {...p, titulo, fecha, hora:hora||null, descripcion:descripcion||null, imagenes:imagenes.length?imagenes:undefined, periodicidad, snoozeHasta: _limpiarSnooze ? null : (p.snoozeHasta||null), atendido: _limpiarAtendido ? false : (p.atendido||false)};
     });
   } else {
     updated = [...existing, {id:recId, titulo, fecha, hora:hora||null, descripcion:descripcion||null, imagenes:imagenes.length?imagenes:undefined, periodicidad, usuarioId:session.uid, usuarioNombre:session.nombre, completado:false, snoozeHasta:null, creadoEn:Date.now()}];
@@ -27445,6 +27446,7 @@ function logActividad(accion, detalle) {
     if (el) el.remove();
     const panel = document.getElementById('_rec-panel');
     if (panel && !panel.querySelector('.rec-item')) panel.remove();
+    if (typeof renderAgenda === 'function') renderAgenda();
   };
   window._recDescartar = function(key, id) {
     _dismissItem(key);
@@ -27539,6 +27541,7 @@ function logActividad(accion, detalle) {
       const _pp = document.getElementById('_rec-panel');
       if (_pp && !_pp.querySelector('.rec-item')) _pp.remove();
     }, 650);
+    setTimeout(() => { if (typeof renderAgenda === 'function') renderAgenda(); }, 700);
   };
 
   window._recDescartarModal = function(id) {
