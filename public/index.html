@@ -1713,7 +1713,7 @@ async function _cargarFacturasMeta() {
     const _verSnap  = await rtdb.ref('db/_ver/facturas').once('value');
     const _verRTDB  = _verSnap.exists() ? (_verSnap.val()||0) : 0;
     if (_verLocal && _verLocal >= _verRTDB) {
-      try { const _c=JSON.parse(localStorage.getItem('gp_facturas_meta_v2')||'null'); if(_c&&_c.length&&_c[0].xmlUrl!==undefined){window._facturasMeta=_c;_migrarConceptosTextoMeta().catch(()=>{});return;} } catch(_){}
+      try { const _c=JSON.parse(localStorage.getItem('gp_facturas_meta_v2')||'null'); if(_c&&_c.length&&_c[0].xmlUrl!==undefined){window._facturasMeta=_c;try{const _gpF2=JSON.parse(localStorage.getItem('gp_facturas')||'[]')||[];const _cs2=new Set(_gpF2.filter(f=>f&&f.cancelada).map(f=>String(f.id)));if(_cs2.size>0)window._facturasMeta.forEach(m=>{if(_cs2.has(String(m.id)))m.cancelada=true;});}catch(_){}  _migrarConceptosTextoMeta().catch(()=>{});return;} } catch(_){}
     }
     const _snap = await rtdb.ref('db/facturas_meta').once('value');
     if (_snap.exists()) {
@@ -1737,6 +1737,12 @@ async function _cargarFacturasMeta() {
         try { localStorage.setItem('gp_facturas_meta_v2',JSON.stringify(window._facturasMeta)); localStorage.setItem('gp_meta_ver',String(_verRTDB)); } catch(_){}
       }
     }
+  // Sincronizar cancelada desde gp_facturas (storage completo) hacia _facturasMeta
+  try {
+    const _gpF=JSON.parse(localStorage.getItem('gp_facturas')||'[]')||[];
+    const _cancelSet=new Set(_gpF.filter(f=>f&&f.cancelada).map(f=>String(f.id)));
+    if(_cancelSet.size>0)(window._facturasMeta||[]).forEach(m=>{if(_cancelSet.has(String(m.id)))m.cancelada=true;});
+  } catch(_){}
   _migrarConceptosTextoMeta().catch(()=>{});
   } catch(e) { console.warn('[_cargarFacturasMeta]',e); window._facturasMeta=window._facturasMeta||[]; }
 }
@@ -16201,7 +16207,7 @@ async function cancelarFactura(id) {
   if (!f) { _toast('Error: factura no encontrada.', 'warn'); return; }
   _confirm('¿Marcar esta factura como CANCELADA?\nEsta acción es definitiva y no se puede revertir.', () => {
     f.cancelada = true;
-    if (window._facturasMeta) { const _mf = window._facturasMeta.find(m => String(m.id) === String(f.id)); if (_mf) _mf.cancelada = true; }
+    if (window._facturasMeta) { const _mf = window._facturasMeta.find(m => String(m.id) === String(f.id)); if (_mf) { _mf.cancelada = true; try{localStorage.setItem('gp_facturas_meta_v2',JSON.stringify(window._facturasMeta));}catch(_){} } }
     saveDb('facturas');
     _rtdbSaveFactura(f).catch(()=>{});
     try { if (firestore) firestore.collection('facturas').doc(String(f.id)).update({ cancelada: true }).catch(()=>{}); } catch(e) {}
