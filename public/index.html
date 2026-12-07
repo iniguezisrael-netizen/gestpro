@@ -22997,23 +22997,36 @@ function renderAgenda() {
       || (_q
           ? `<div style="text-align:center;padding:30px;color:#94a3b8;font-size:0.85rem">🔍 Sin resultados para "<b>${esc(_q)}</b>"</div>`
           : '<div style="text-align:center;padding:30px;color:#94a3b8;font-size:0.85rem">Sin recordatorios pendientes.</div>');
-    // ── Semana ──────────────────────────────────────────────────────────────
+    // ── Semana ──────────────────────────────────────────────────────────────────────
     function _buildSemana() {
       const base = new Date(hoy+'T00:00:00');
       base.setDate(base.getDate()-((base.getDay()||7)-1)+(window._recWeekOff||0)*7);
       const days = Array.from({length:7},(_,i)=>{const d=new Date(base);d.setDate(d.getDate()+i);return d;});
       const fmt = d => d.toISOString().slice(0,10);
       const dn = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
-      const hdr = days.map((d,i)=>`<div class="rec-wlabel">${dn[i]}<br>${d.getDate()}</div>`).join('');
-      const cells = days.map(d=>{
-        const ds=fmt(d);
-        const items=_calAll.filter(r=>r.fecha===ds).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
-        return `<div class="rec-wcell${ds===hoy?' today-col':''}" onclick="openPersonalRecModal(null,'${ds}')" style="cursor:pointer">${items.map(r=>`<span class="rec-chip" style="background:${r.tipo==='seg'?(r.snooze?'#7c3aed':r.esV?'#dc2626':'#2563eb'):(r.snooze?'#64748b':r.esV?'#dc2626':'#7c3aed')}" title="${esc(r.nombre+(r.hora?' · '+r.hora:'')+(r.nota?' — '+r.nota:''))}" onclick="event.stopPropagation();${r.tipo==='seg'?`window._recAbrirCotizId=${r.id};verCotiz(${r.id})`:`openPersonalRecModal('${r.id}')`}">
-          ${r.hora?`<b>${r.hora}</b> `:''}${esc(r.nombre||'')}
-        </span>`).join('')}</div>`;
-      }).join('');
-      const rl=days[0].toLocaleDateString('es-MX',{day:'numeric',month:'short'})+' – '+days[6].toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'});
-      return `<div><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><button onclick="window._recWeekOff=(window._recWeekOff||0)-1;renderAgenda()" class="btn btn-outline btn-sm">‹</button><span style="font-size:0.82rem;font-weight:600;color:#64748b">${rl}</span><button onclick="window._recWeekOff=(window._recWeekOff||0)+1;renderAgenda()" class="btn btn-outline btn-sm">›</button>${window._recWeekOff?`<button onclick="window._recWeekOff=0;renderAgenda()" class="btn btn-outline btn-sm">Hoy</button>`:''}</div><div class="rec-week-grid"><div class="rec-wlabel rec-wtime-col"></div>${hdr}<div class="rec-wtime-col"></div>${cells}</div></div>`;
+      const rl = days[0].toLocaleDateString('es-MX',{day:'numeric',month:'short'})+' – '+days[6].toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'});
+      const dayDs = days.map(fmt);
+      const startH=7, endH=21, nowH=new Date().getHours();
+      const byDay = dayDs.map(ds => _calAll.filter(r=>r.fecha===ds).sort((a,b)=>(a.hora||'').localeCompare(b.hora||'')));
+      const gc = '44px repeat(7,minmax(0,1fr))';
+      const brd = '1px solid var(--border,#e2e8f0)';
+      const rChip = r => {
+        const bg = r.tipo==='seg'?(r.snooze?'#7c3aed':r.esV?'#dc2626':'#2563eb'):(r.snooze?'#64748b':r.esV?'#dc2626':'#7c3aed');
+        const act = r.tipo==='seg'?'window._recAbrirCotizId='+r.id+';verCotiz('+r.id+')':"openPersonalRecModal('"+r.id+"')";
+        return '<div style="background:'+bg+';color:#fff;font-size:0.68rem;border-radius:4px;padding:2px 5px;margin:1px 0;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3" onclick="event.stopPropagation();'+act+'" title="'+esc(r.nombre+(r.hora?' · '+r.hora:''))+'">'+( r.hora?'<b>'+r.hora+'</b> ':'')+esc((r.nombre||'').slice(0,22))+'</div>';
+      };
+      const dCell = (ds,inner) => '<div style="border-left:'+brd+';padding:2px;cursor:pointer" onclick="openPersonalRecModal(null,\''+ds+'\')">'+inner+'</div>';
+      const hdrRow = '<div style="display:grid;grid-template-columns:'+gc+';border-bottom:2px solid var(--border,#e2e8f0);background:var(--bg,#fff)"><div style="padding:4px"></div>'+
+        days.map((d,i)=>{const ds=dayDs[i],isT=ds===hoy;return '<div style="text-align:center;padding:5px 2px;border-left:'+brd+';font-size:0.72rem;font-weight:700;color:'+(isT?'#2563eb':'#64748b')+'">'+dn[i]+'<br><span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:'+(isT?'#2563eb':'transparent')+';color:'+(isT?'#fff':'inherit')+';font-size:0.95rem;font-weight:'+(isT?800:600)+'">'+d.getDate()+'</span></div>';}).join('')+'</div>';
+      const allDayRow = '<div style="display:grid;grid-template-columns:'+gc+';border-bottom:2px solid var(--border,#e2e8f0);min-height:30px"><div style="font-size:0.58rem;color:#94a3b8;text-align:right;padding:3px 4px 0 2px;line-height:1.1">todo<br>el día</div>'+dayDs.map((ds,i)=>dCell(ds,byDay[i].filter(r=>!r.hora).map(rChip).join(''))).join('')+'</div>';
+      let hoursHtml='';
+      for(let h=startH;h<=endH;h++){
+        const hStr=h.toString().padStart(2,'0')+':00';
+        const isCurH = h===nowH && dayDs.some(ds=>ds===hoy);
+        hoursHtml+='<div style="display:grid;grid-template-columns:'+gc+';min-height:52px;border-bottom:1px solid var(--border,#f1f5f9)'+(isCurH?';background:rgba(37,99,235,0.05)':'')+'"><div style="font-size:0.65rem;color:#94a3b8;text-align:right;padding:3px 4px 0 2px;white-space:nowrap">'+hStr+'</div>'+dayDs.map((ds,i)=>dCell(ds,byDay[i].filter(r=>r.hora&&parseInt(r.hora.split(':')[0])===h).map(rChip).join(''))).join('')+'</div>';
+      }
+      const nav = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><button onclick="window._recWeekOff=(window._recWeekOff||0)-1;renderAgenda()" class="btn btn-outline btn-sm">‹</button><span style="font-size:0.82rem;font-weight:600;color:#64748b">'+rl+'</span><button onclick="window._recWeekOff=(window._recWeekOff||0)+1;renderAgenda()" class="btn btn-outline btn-sm">›</button>'+(window._recWeekOff?'<button onclick="window._recWeekOff=0;renderAgenda()" class="btn btn-outline btn-sm">Hoy</button>':'')+'</div>';
+      return nav+'<div style="border:'+brd+';border-radius:8px;overflow:hidden">'+hdrRow+'<div style="overflow-y:auto;max-height:calc(100vh - 300px)">'+allDayRow+hoursHtml+'</div></div>';
     }
     // ── Mes ─────────────────────────────────────────────────────────────────
     function _buildMes() {
@@ -23525,7 +23538,12 @@ async function savePersonalRec(id) {
   closeModal();
   db.recordatoriosPersonales = updated;
   try { save('gp_recordatoriosPersonales', updated); } catch(e) {}
-  try { await fsWriteCollection('recordatoriosPersonales', updated); } catch(e) {}
+  if (!window._ownWriteUntilByCol) window._ownWriteUntilByCol = {};
+  window._ownWriteUntilByCol['recordatoriosPersonales'] = Date.now() + 5000;
+  try { await fsWriteCollection('recordatoriosPersonales', updated); } catch(e) {
+    console.error('Error guardando recordatorio en Firestore:', e);
+    _info('⚠️ No se pudo guardar en la nube. Verifica tu conexión e intenta de nuevo.');
+  }
   renderAgenda();
 }
 
