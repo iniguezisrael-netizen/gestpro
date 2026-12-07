@@ -2532,140 +2532,173 @@ function _iniciarRespaldoAutomatico() {
 const _syncInitialized = {}; // colName → bool (primer snapshot ya procesado)
 let _syncRenderTimer = null; // debounce para no re-renderizar en cada doc individual
 
-// ── RTDB listener — reemplaza Firestore onSnapshot para ahorrar lecturas ──────
-// Escucha db/{col} en RTDB (que espeja Firestore vía RTDB_DUAL_WRITE).
-// Preserva items offline (no en RTDB aún), fotos data: locales y recHecho sticky.
-// Devuelve función de limpieza () => ref.off('value', handler).
+// ── RTDB listener — child events (solo el doc que cambió, no toda la colección) ──
+// Usa child_changed/child_removed para recibir solo el documento modificado.
+// loadFromFirebase ya cargó el estado inicial; aquí solo se escuchan cambios.
+// Ahorro: de colección-completa-por-escritura → 1-doc-por-escritura.
 function _startRTDBListenerForCol(colName) {
   if (!rtdb || !RTDB_DUAL_WRITE) return null;
   const _isArray = FS_ARRAY_COLS.includes(colName);
-  const ref = _isArray ? rtdb.ref('db/' + colName + '/data') : rtdb.ref('db/' + colName);
-  const handler = snap => {
-    const raw = snap.val();
-    if (raw == null) return; // RTDB vacío — no tocar db local
-    // Guard de escritura propia (8 s)
-    if (Date.now() < (window._ownWriteUntilByCol?.[colName] || window._ownWriteUntil || 0)) return;
-    // Parsear formato RTDB → array
-    let items;
-    if (_isArray) {
-      // Fix 8: FS_ARRAY_COLS (ej. clientesCredito) guarda strings, no objetos con .id
-      // El filtro anterior eliminaba TODOS los items → db.clientesCredito quedaba vacío → créditos perdidos
+
+  if (_isArray) {
+    // Array cols guardan como nodo único 'data' — mantener .on('value')
+    const ref = rtdb.ref('db/' + colName + '/data');
+    const handler = snap => {
+      const raw = snap.val();
+      if (raw == null) return;
+      if (Date.now() < (window._ownWriteUntilByCol?.[colName] || window._ownWriteUntil || 0)) return;
       const _arrItems = Array.isArray(raw.items) ? raw.items.filter(x => x != null) : [];
-      if (!_arrItems.length && (db[colName] || []).length > 0) return; // no sobreescribir con vacío
+      if (!_arrItems.length && (db[colName] || []).length > 0) return;
       try { db[colName] = _arrItems.slice(); save('gp_' + colName, db[colName]); _touchColTs(colName); } catch(e) {}
       _syncInitialized[colName] = true;
       clearTimeout(_syncRenderTimer);
       _syncRenderTimer = setTimeout(() => { if (currentPage) renderPage(currentPage); }, _RENDER_DEBOUNCE);
-      return; // saltar merge/tombstone/serverSnapshot — diseñados para objetos, no strings
-    }
-    items = Object.values(raw).filter(x => x && typeof x === 'object' && x.id != null);
-    // Tombstones: filtrar eliminados
-    const colTombstones = _fsTombstones[colName] || {};
-    items = items.filter(x => !colTombstones[String(x.id)]);
-    // Cotizaciones: corte a 12 meses (igual que el listener de Firestore)
-    if (colName === 'cotizaciones') {
-      const _czCut = (()=>{ const d=new Date(); d.setFullYear(d.getFullYear()-1); return d.toISOString().slice(0,10); })();
-      items = items.filter(x => !x.fecha || x.fecha >= _czCut);
-    }
-    // Items solo en local (offline aún no sincronizados a RTDB)
-    const srvIds = new Set(items.map(x => String(x.id)));
-    const localOnly = (db[colName] || []).filter(x =>
-      x.id != null && !srvIds.has(String(x.id)) && !colTombstones[String(x.id)]
-    );
-    // Merge: preservar fotos data: locales, recHecho sticky, estados de reporte
-    const localById = {};
-    (db[colName] || []).forEach(x => { if (x.id != null) localById[String(x.id)] = x; });
-    const mergedItems = items.map(srvItem => {
-      const loc = localById[String(srvItem.id)];
-      if (!loc) return srvItem;
-      let r = srvItem;
-      // Fotos data: locales (aún no subidas a Storage)
-      if (loc.fotos && loc.fotos.length) {
-        const localData = loc.fotos.filter(f => f && f.startsWith('data:'));
-        if (localData.length) r = { ...r, fotos: [...(r.fotos || []), ...localData] };
-      }
-      // recHecho sticky — no aplicar si RTDB dice false y la fecha es futura (fue reactivado por admin)
-      if (loc.recHecho === true && !r.recHecho) {
-        const _hoyStr = new Date().toISOString().slice(0,10);
-        if (!r.recFecha || r.recFecha <= _hoyStr) {
-          r = { ...r, recHecho: true };
-        }
-      }
-      // recSnoozeHasta sticky — preservar snooze local aunque RTDB no lo tenga aún
-      if ((loc.recSnoozeHasta || 0) > (r.recSnoozeHasta || 0)) r = { ...r, recSnoozeHasta: loc.recSnoozeHasta };
-      // recordatorios[] sticky — preservar hecho=true y snoozeHasta por usuario desde local
-      if (loc.recordatorios && loc.recordatorios.length) {
-        const _srvRecs = r.recordatorios ? [...r.recordatorios] : [];
-        loc.recordatorios.forEach(locEntry => {
-          const idx = _srvRecs.findIndex(x => x.uid === locEntry.uid);
-          if (idx >= 0) {
-            if (locEntry.hecho === true && !_srvRecs[idx].hecho) _srvRecs[idx] = { ..._srvRecs[idx], hecho: true };
-            if ((locEntry.snoozeHasta||0) > (_srvRecs[idx].snoozeHasta||0)) _srvRecs[idx] = { ..._srvRecs[idx], snoozeHasta: locEntry.snoozeHasta };
-          } else {
-            _srvRecs.push(locEntry);
-          }
-        });
-        r = { ...r, recordatorios: _srvRecs };
-      }
-      // sinMinimo sticky-false: si local=false y RTDB=true, preservar local
-      if (loc.sinMinimo === false && r.sinMinimo === true) {
-        r = { ...r, sinMinimo: false };
-      }
-      // movimientos de caja: merge por ID — nunca reemplazar con versión que pierda movimientos locales
-      if (colName === 'cajas' && loc.movimientos && loc.movimientos.length) {
-        const srvMovIds = new Set((r.movimientos || []).map(m => String(m.id)));
-        const localExtra = loc.movimientos.filter(m => m.id != null && !srvMovIds.has(String(m.id)));
-        if (localExtra.length) r = { ...r, movimientos: [...(r.movimientos || []), ...localExtra] };
-      }
-      // Estados de reporte
-      if (loc.items && loc.items.some(i => i.estado) && r.items && r.items.length && !r.items.some(i => i.estado)) {
-        r = { ...r, items: loc.items };
-      }
-      return r;
-    });
-    const finalItems = localOnly.length ? [...mergedItems, ...localOnly] : mergedItems;
-    // Fix 10: Recalcular anticipo/saldo desde pagos al cargar ventas desde RTDB
-    if (colName === 'ventas') {
-      finalItems.forEach(v => {
-        const sp = (v.pagos||[]).reduce((s,p)=>s+(p.monto||0),0);
-        if (sp > 0 && sp !== (v.anticipo||0)) { v.anticipo = sp; v.saldo = Math.max(0,(v.total||0)-sp); }
-      });
-    }
-    // Sincronizar items offline al servidor
-    if (localOnly.length) {
-      setTimeout(() => {
-        window._serverSnapshot = window._serverSnapshot || {};
-        window._serverSnapshot[colName] = window._serverSnapshot[colName] || {};
-        localOnly.forEach(x => { delete window._serverSnapshot[colName][String(x.id)]; });
-        saveDb([colName]);
-        if (typeof showToast === 'function') showToast(`✅ ${localOnly.length} registro(s) offline sincronizado(s)`);
-      }, 800);
-    }
-    // _serverSnapshot para cálculos delta de inventario en saveDb
+    };
+    ref.on('value', handler, err => console.warn('[rtdb-listener]', colName, err));
+    return () => ref.off('value', handler);
+  }
+
+  // ── Colecciones regulares: child events ───────────────────────────────────
+  const ref = rtdb.ref('db/' + colName);
+  const _subTime = Date.now();
+  const _FLOOD_MS = 600; // ventana donde child_added es flood de existentes (ya cargados)
+
+  // Inicializar _serverSnapshot + _firestoreKnownIds desde datos en memoria
+  // (loadFromFirebase ya los tiene; no hay que esperar al flood de child_added)
+  setTimeout(() => {
     window._serverSnapshot = window._serverSnapshot || {};
     window._serverSnapshot[colName] = {};
-    items.forEach(item => { if (item.id != null) { try { window._serverSnapshot[colName][String(item.id)] = JSON.parse(JSON.stringify(item)); } catch(e) {} } });
-    // Guardar en db y localStorage
-    try { db[colName] = JSON.parse(JSON.stringify(finalItems)); save('gp_' + colName, db[colName]); _touchColTs(colName); } catch(e) { console.error('[rtdb-listener] Error guardando', colName, e); }
-    // Actualizar _firestoreKnownIds (usado para deltas en saveDb)
-    _firestoreKnownIds[colName] = new Set(finalItems.map(x => String(x.id)));
+    (db[colName] || []).forEach(item => {
+      if (item.id != null) {
+        try { window._serverSnapshot[colName][String(item.id)] = JSON.parse(JSON.stringify(item)); } catch(e) {}
+      }
+    });
+    _firestoreKnownIds[colName] = new Set((db[colName] || []).map(x => String(x.id)));
     _saveKnownIds();
-    // nextId
-    const _maxId = Math.max(0, ...finalItems.map(x => typeof x.id === 'number' ? x.id : 0));
-    if (_maxId >= nextId) { nextId = _maxId + 1; save('gp_nextid', nextId); }
-    // Re-render
+    _syncInitialized[colName] = true;
+  }, _FLOOD_MS + 50);
+
+  // Merge de un doc individual preservando campos sticky
+  const _mergeOne = (srvItem) => {
+    const colTombstones = _fsTombstones[colName] || {};
+    if (colTombstones[String(srvItem.id)]) return null;
+    if (colName === 'cotizaciones') {
+      const _czCut = (()=>{ const d=new Date(); d.setFullYear(d.getFullYear()-1); return d.toISOString().slice(0,10); })();
+      if (srvItem.fecha && srvItem.fecha < _czCut) return null;
+    }
+    const loc = (db[colName] || []).find(x => String(x.id) === String(srvItem.id));
+    if (!loc) return srvItem;
+    let r = srvItem;
+    if (loc.fotos && loc.fotos.length) {
+      const localData = loc.fotos.filter(f => f && f.startsWith('data:'));
+      if (localData.length) r = { ...r, fotos: [...(r.fotos || []), ...localData] };
+    }
+    if (loc.recHecho === true && !r.recHecho) {
+      const _hoyStr = new Date().toISOString().slice(0,10);
+      if (!r.recFecha || r.recFecha <= _hoyStr) r = { ...r, recHecho: true };
+    }
+    if ((loc.recSnoozeHasta || 0) > (r.recSnoozeHasta || 0)) r = { ...r, recSnoozeHasta: loc.recSnoozeHasta };
+    if (loc.recordatorios && loc.recordatorios.length) {
+      const _srvRecs = r.recordatorios ? [...r.recordatorios] : [];
+      loc.recordatorios.forEach(locEntry => {
+        const idx = _srvRecs.findIndex(x => x.uid === locEntry.uid);
+        if (idx >= 0) {
+          if (locEntry.hecho === true && !_srvRecs[idx].hecho) _srvRecs[idx] = { ..._srvRecs[idx], hecho: true };
+          if ((locEntry.snoozeHasta||0) > (_srvRecs[idx].snoozeHasta||0)) _srvRecs[idx] = { ..._srvRecs[idx], snoozeHasta: locEntry.snoozeHasta };
+        } else _srvRecs.push(locEntry);
+      });
+      r = { ...r, recordatorios: _srvRecs };
+    }
+    if (loc.sinMinimo === false && r.sinMinimo === true) r = { ...r, sinMinimo: false };
+    if (colName === 'cajas' && loc.movimientos && loc.movimientos.length) {
+      const srvMovIds = new Set((r.movimientos || []).map(m => String(m.id)));
+      const localExtra = loc.movimientos.filter(m => m.id != null && !srvMovIds.has(String(m.id)));
+      if (localExtra.length) r = { ...r, movimientos: [...(r.movimientos || []), ...localExtra] };
+    }
+    if (loc.items && loc.items.some(i => i.estado) && r.items && r.items.length && !r.items.some(i => i.estado)) {
+      r = { ...r, items: loc.items };
+    }
+    return r;
+  };
+
+  // Aplicar un doc al estado local
+  const _applyItem = (r) => {
+    if (colName === 'ventas') {
+      const sp = (r.pagos||[]).reduce((s,p)=>s+(p.monto||0),0);
+      if (sp > 0 && sp !== (r.anticipo||0)) { r.anticipo = sp; r.saldo = Math.max(0,(r.total||0)-sp); }
+    }
+    const existing = db[colName] || [];
+    const idx = existing.findIndex(x => String(x.id) === String(r.id));
+    if (idx >= 0) db[colName] = [...existing.slice(0,idx), r, ...existing.slice(idx+1)];
+    else db[colName] = [...existing, r];
+    window._serverSnapshot = window._serverSnapshot || {};
+    window._serverSnapshot[colName] = window._serverSnapshot[colName] || {};
+    try { window._serverSnapshot[colName][String(r.id)] = JSON.parse(JSON.stringify(r)); } catch(e) {}
+    _firestoreKnownIds[colName] = new Set(db[colName].map(x => String(x.id)));
+    _saveKnownIds();
+    const rId = typeof r.id === 'number' ? r.id : 0;
+    if (rId >= nextId) { nextId = rId + 1; save('gp_nextid', nextId); }
+    try { save('gp_' + colName, db[colName]); _touchColTs(colName); } catch(e) {}
     clearTimeout(_syncRenderTimer);
     _syncRenderTimer = setTimeout(() => { if (currentPage) renderPage(currentPage); }, _RENDER_DEBOUNCE);
     if (colName === 'cotizaciones') { clearTimeout(window._recCheckTimer); window._recCheckTimer = setTimeout(() => window._checkRecordatorios && window._checkRecordatorios(), (_RENDER_DEBOUNCE||400)+200); }
-    // Toast si otra sesión modificó el item que tienes abierto
     const _mo = document.getElementById('modal-overlay')?.classList.contains('open');
-    if (_mo && _modalEditingCol === colName && _modalEditingId && items.some(x => String(x.id) === String(_modalEditingId))) {
-      _mostrarToastSync();
-    }
+    if (_mo && _modalEditingCol === colName && _modalEditingId && String(r.id) === String(_modalEditingId)) _mostrarToastSync();
     _syncInitialized[colName] = true;
   };
-  ref.on('value', handler, err => console.warn('[rtdb-listener]', colName, err));
-  return () => ref.off('value', handler);
+
+  const childChangedHandler = snap => {
+    if (Date.now() < (window._ownWriteUntilByCol?.[colName] || window._ownWriteUntil || 0)) return;
+    const item = snap.val();
+    if (!item || typeof item !== 'object' || item.id == null) return;
+    const r = _mergeOne(item);
+    if (!r) return;
+    _applyItem(r);
+  };
+
+  const childRemovedHandler = snap => {
+    const item = snap.val();
+    const removedId = (item && item.id != null) ? String(item.id) : snap.key;
+    const colTombstones = _fsTombstones[colName] || {};
+    if (colTombstones[removedId]) return;
+    db[colName] = (db[colName] || []).filter(x => String(x.id) !== removedId);
+    window._serverSnapshot = window._serverSnapshot || {};
+    if (window._serverSnapshot[colName]) delete window._serverSnapshot[colName][removedId];
+    try { save('gp_' + colName, db[colName]); _touchColTs(colName); } catch(e) {}
+    clearTimeout(_syncRenderTimer);
+    _syncRenderTimer = setTimeout(() => { if (currentPage) renderPage(currentPage); }, _RENDER_DEBOUNCE);
+  };
+
+  const childAddedHandler = snap => {
+    // Durante ventana inicial: solo actualizar _serverSnapshot (db ya tiene datos de loadFromFirebase)
+    if (Date.now() - _subTime < _FLOOD_MS) {
+      const item = snap.val();
+      if (item && typeof item === 'object' && item.id != null) {
+        window._serverSnapshot = window._serverSnapshot || {};
+        window._serverSnapshot[colName] = window._serverSnapshot[colName] || {};
+        try { window._serverSnapshot[colName][String(item.id)] = JSON.parse(JSON.stringify(item)); } catch(e) {}
+      }
+      return;
+    }
+    // Después de la ventana: nuevo doc de otro usuario
+    if (Date.now() < (window._ownWriteUntilByCol?.[colName] || window._ownWriteUntil || 0)) return;
+    const item = snap.val();
+    if (!item || typeof item !== 'object' || item.id == null) return;
+    if ((db[colName] || []).some(x => String(x.id) === String(item.id))) return; // ya existe
+    const r = _mergeOne(item);
+    if (!r) return;
+    _applyItem(r);
+  };
+
+  ref.on('child_changed', childChangedHandler, err => console.warn('[rtdb-child]', colName, err));
+  ref.on('child_removed', childRemovedHandler, err => console.warn('[rtdb-child]', colName, err));
+  ref.on('child_added',   childAddedHandler,   err => console.warn('[rtdb-child]', colName, err));
+
+  return () => {
+    ref.off('child_changed', childChangedHandler);
+    ref.off('child_removed', childRemovedHandler);
+    ref.off('child_added',   childAddedHandler);
+  };
 }
 
 // ── Lazy loading: inicia el listener de UNA colección ──────────────────────
@@ -2711,6 +2744,12 @@ function _startSingleCollectionListener(colName) {
       _listenersStarted.delete(colName);
     });
     return; // sin listener permanente, sin unsub que registrar
+  }
+
+  // ── RTDB listener (preferido sobre Firestore para reducir lecturas) ─────────
+  if (rtdb && RTDB_DUAL_WRITE) {
+    const _rtdbUnsub = _startRTDBListenerForCol(colName);
+    if (_rtdbUnsub) { _syncUnsubscribers.push(_rtdbUnsub); return; }
   }
 
   if (!firestore) return; // fallback: sin Firestore disponible, no continuar
