@@ -18306,12 +18306,8 @@ function _formTrabCotiz(cotId, t, idx) {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
       <div class="form-group" style="margin:0"><label>Fecha inicio</label>
         <input id="tc-fi" type="date" class="form-control" value="${t.fechaInicio||''}" /></div>
-      <div class="form-group" style="margin:0"><label>Hora inicio</label>
-        <input id="tc-hi" type="time" class="form-control" value="${t.horaInicio||''}" /></div>
       <div class="form-group" style="margin:0"><label>Fecha fin</label>
         <input id="tc-ff" type="date" class="form-control" value="${t.fechaFin||''}" /></div>
-      <div class="form-group" style="margin:0"><label>Hora fin</label>
-        <input id="tc-hf" type="time" class="form-control" value="${t.horaFin||''}" /></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
       <div class="form-group" style="margin:0"><label>Tiempo fuera (min)</label>
@@ -18325,22 +18321,23 @@ function _formTrabCotiz(cotId, t, idx) {
       <div class="form-group" style="margin:0"><label>Actividad</label>
         <input id="tc-act" class="form-control" value="${esc(t.actividad||'')}" /></div>
     </div>
-    <p style="font-size:0.8rem;color:#94a3b8;margin-top:8px">Si ingresas fechas y horas, las horas totales se calculan automáticamente.</p>
+    <p style="font-size:0.8rem;color:#94a3b8;margin-top:8px">Con fechas calcula por horario (Lun-Vie 8h45m, Sáb 4h15m, Dom 0). Puedes editar manualmente.</p>
   `, [{label:isEdit?'💾 Guardar':'✅ Agregar', cls:'btn-primary', action:()=>{
     const nom=(document.getElementById('tc-nom').value||'').trim();
     if (!nom) { _info('Escribe el nombre del trabajador.'); return; }
     const fi=document.getElementById('tc-fi').value;
-    const hi=document.getElementById('tc-hi').value;
     const ff=document.getElementById('tc-ff').value;
-    const hf=document.getElementById('tc-hf').value;
     const tf=parseFloat(document.getElementById('tc-tf').value)||0;
     let ht=parseFloat(document.getElementById('tc-ht').value)||0;
-    if (fi&&hi&&ff&&hf) {
-      const ini=new Date(fi+'T'+hi+':00'),fin2=new Date(ff+'T'+hf+':00');
-      const mins=((fin2-ini)/60000)-tf;
-      if (mins>0) ht=Math.round(mins/60*100)/100;
+    if (fi&&ff) {
+      const ini=new Date(fi+'T12:00:00'),fin2=new Date(ff+'T12:00:00');
+      let mins=0;
+      const cur=new Date(ini);
+      while(cur<=fin2){const dow=cur.getDay();if(dow>=1&&dow<=5)mins+=525;else if(dow===6)mins+=255;cur.setDate(cur.getDate()+1);}
+      mins-=tf;
+      if(mins>0) ht=Math.round(mins/60*100)/100;
     }
-    const obj={nombre:nom,fechaInicio:fi,horaInicio:hi,fechaFin:ff,horaFin:hf,
+    const obj={nombre:nom,fechaInicio:fi,horaInicio:'',fechaFin:ff,horaFin:'',
       tiempoFuera:tf,horasTotales:ht||0,
       costoPorHora:parseFloat(document.getElementById('tc-cph').value)||0,
       actividad:document.getElementById('tc-act').value.trim()};
@@ -18376,13 +18373,14 @@ function _delTrabCotiz(cotId,idx) {
 function _formMatCotiz(cotId, m, idx) {
   const isEdit = idx !== undefined;
   const isAdmin = session.rol==='admin';
-  const titList = (db.materia||[]).slice().sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'')).slice(0,300);
+  const cat = (db.catalogoMateriales||[]);
   showModal(isEdit?'Editar material':'+ Agregar material', `
+    ${cat.length ? `<p style="font-size:0.82rem;color:#3b82f6;margin-bottom:8px">💡 Tienes ${cat.length} materiales en catálogo — escribe para buscar y los precios se llenarán solos.</p>` : ''}
     <div class="form-group"><label>Material *</label>
       <input id="mc-nom" class="form-control" value="${esc(m.nombre||'')}" list="mc-list"
-        placeholder="Busca o escribe el material…" oninput="_autoLlenarMatCotiz(this.value)" />
+        placeholder="Busca o escribe el material…" oninput="_autoLlenarMatCotiz(this.value)" autocomplete="off" />
       <datalist id="mc-list">
-        ${titList.map(r=>`<option value="${esc(r.nombre)}">`).join('')}
+        ${cat.slice().sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'')).slice(0,300).map(r=>`<option value="${esc(r.nombre)}">`).join('')}
       </datalist>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -18428,14 +18426,14 @@ function _formMatCotiz(cotId, m, idx) {
 }
 
 function _autoLlenarMatCotiz(nombre) {
-  const r=(db.materia||[]).find(m=>(m.nombre||'').toLowerCase()===nombre.toLowerCase());
+  const r=(db.catalogoMateriales||[]).find(m=>(m.nombre||'').toLowerCase()===nombre.toLowerCase());
   if (!r) return;
   const isAdmin=session.rol==='admin';
   const uEl=document.getElementById('mc-uni'); if(uEl) uEl.value=r.unidad||'';
   if (isAdmin) {
-    const cuEl=document.getElementById('mc-cu'); if(cuEl) cuEl.value=r.precio||'';
+    const cuEl=document.getElementById('mc-cu'); if(cuEl) cuEl.value=r.costoUnit||'';
   }
-  const puEl=document.getElementById('mc-pu'); if(puEl) puEl.value=r.precioPublico||r.precio||'';
+  const puEl=document.getElementById('mc-pu'); if(puEl) puEl.value=r.precioPublico||r.costoUnit||'';
   _recalcMatCotiz();
 }
 
