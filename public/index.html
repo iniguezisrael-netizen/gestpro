@@ -26998,6 +26998,41 @@ function _recSugsShow(q){
   const closeDD=function(ev){if(!ev.target.closest||(!ev.target.closest('.rec-search-dd')&&!ev.target.closest('.rec-search-bar'))){dd.style.display='none';document.removeEventListener('click',closeDD);}};
   setTimeout(()=>document.addEventListener('click',closeDD),0);
 }
+function _abrirDetalleSeg(id) {
+  const c = findById(db.cotizaciones, id);
+  if (!c) { verCotiz(id); return; }
+  const sr = _getMyRec(c);
+  let fechaLabel = sr.fecha ? fechaLarga(sr.fecha) + (sr.hora ? ' · ' + fmtRecHora(sr.hora) : '') : '';
+  let m = document.getElementById('_det-seg-overlay');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = '_det-seg-overlay';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:9998;backdrop-filter:blur(2px)';
+    document.body.appendChild(m);
+    m.addEventListener('click', e => { if(e.target===m) m.style.display='none'; });
+  }
+  m.innerHTML = `<div style="background:var(--card-bg,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,.18);width:min(360px,calc(100vw - 32px));overflow:hidden;font-family:inherit">
+    <div style="padding:16px 20px 12px;border-bottom:1px solid var(--border,#e2e8f0);display:flex;align-items:center;gap:10px">
+      <span style="font-size:1rem">🔔</span>
+      <span style="font-weight:600;font-size:0.95rem;flex:1">Recordatorio</span>
+      <span style="font-size:0.65rem;font-weight:600;background:#dbeafe;color:#1e40af;border-radius:4px;padding:2px 7px">seguimiento</span>
+    </div>
+    <div style="padding:14px 20px 10px;display:flex;flex-direction:column;gap:10px">
+      <div>
+        <div style="font-size:1rem;font-weight:700">${escapeHtml(c.cliente||'')}</div>
+        ${c.ctEmpresa?`<div style="font-size:0.78rem;color:#64748b;margin-top:1px">${escapeHtml(c.ctEmpresa)} · <span style="color:#94a3b8">#${c.id}</span></div>`:`<div style="font-size:0.78rem;color:#94a3b8">#${c.id}</div>`}
+      </div>
+      ${fechaLabel?`<div><span style="font-size:0.72rem;padding:3px 10px;border-radius:20px;background:#f1f5f9;color:#374151;border:1px solid #e2e8f0;font-weight:500">📅 ${escapeHtml(fechaLabel)}</span></div>`:''}
+      ${sr.nota?`<div style="font-size:0.8rem;color:#64748b;background:#f9fafb;border-radius:8px;padding:8px 12px;border:1px solid #e5e7eb;line-height:1.5">${escapeHtml(sr.nota)}</div>`:''}
+    </div>
+    <div style="padding:12px 20px 16px;border-top:1px solid var(--border,#e2e8f0);display:flex;gap:8px">
+      <button onclick="marcarRecHecho(${id});renderAgenda();document.getElementById('_det-seg-overlay').style.display='none'" style="flex:1;padding:8px 4px;border-radius:7px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit;background:#fff;color:#374151;border:1px solid #d1d5db">✓ Hecho</button>
+      <button onclick="document.getElementById('_det-seg-overlay').style.display='none';_abrirModalPosponer(${id},'seg')" style="flex:1;padding:8px 4px;border-radius:7px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit;background:#2563eb;color:#fff;border:none">⏰ Posponer</button>
+      <button onclick="document.getElementById('_det-seg-overlay').style.display='none';verCotiz(${id})" style="flex:1;padding:8px 4px;border-radius:7px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit;background:#fff;color:#2563eb;border:1px solid #93c5fd">👁 Ver cotiz.</button>
+    </div>
+  </div>`;
+  m.style.display = 'flex';
+}
 function _recSugSelect(tipo,id){
   window._recSearchQ='';
   const dd=document.getElementById('rec-search-dd');
@@ -27005,7 +27040,7 @@ function _recSugSelect(tipo,id){
   const inp=document.querySelector('.rec-search-bar input');
   if(inp)inp.value='';
   renderAgenda();
-  if(tipo==='seg')verCotiz(id);
+  if(tipo==='seg')_abrirDetalleSeg(id);
   else openPersonalRecModal(id);
 }
 
