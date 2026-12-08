@@ -45,7 +45,10 @@ Claude-Session: https://claude.ai/code/session_01WtkKKPFfefRpMgCMQxXHAi
 - **NUNCA usar `device_stage_files` para editar `index.html`** — el archivo es ~1.5MB y el proceso trunca el archivo
 - **Siempre editar directamente en el equipo con Python vía `device_bash`** — búsqueda exacta de texto, nunca por número de línea
 - **Antes de aplicar cualquier edición: mostrar el texto exacto que cambia (viejo → nuevo) y esperar confirmación**
-- **Después de aplicar: verificar con grep que el cambio quedó correcto y que nada más cambió**
+- **Nunca proponer y aplicar en la misma respuesta — primero explicar, esperar "sí" explícito, luego aplicar**
+- **Después de aplicar: verificar con grep SOLO lo que se cambió — no explorar código relacionado ni revisar "de paso" otras cosas**
+- **Antes de usar cualquier función en código nuevo: verificar con grep que existe en index.html con ese nombre exacto — nunca asumir el nombre**
+- **Antes de editar index.html: hacer copia `index.html.bak_YYYYMMDD` en la misma carpeta como respaldo adicional al git tag**
 
 ---
 
