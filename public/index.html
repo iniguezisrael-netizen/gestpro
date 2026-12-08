@@ -18306,8 +18306,12 @@ function _formTrabCotiz(cotId, t, idx) {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
       <div class="form-group" style="margin:0"><label>Fecha inicio</label>
         <input id="tc-fi" type="date" class="form-control" value="${t.fechaInicio||''}" /></div>
+      <div class="form-group" style="margin:0"><label>Hora inicio</label>
+        <input id="tc-hi" type="time" class="form-control" value="${t.horaInicio||''}" /></div>
       <div class="form-group" style="margin:0"><label>Fecha fin</label>
         <input id="tc-ff" type="date" class="form-control" value="${t.fechaFin||''}" /></div>
+      <div class="form-group" style="margin:0"><label>Hora fin</label>
+        <input id="tc-hf" type="time" class="form-control" value="${t.horaFin||''}" /></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
       <div class="form-group" style="margin:0"><label>Tiempo fuera (min)</label>
@@ -18337,7 +18341,9 @@ function _formTrabCotiz(cotId, t, idx) {
       mins-=tf;
       if(mins>0) ht=Math.round(mins/60*100)/100;
     }
-    const obj={nombre:nom,fechaInicio:fi,horaInicio:'',fechaFin:ff,horaFin:'',
+    const hi=document.getElementById('tc-hi')?.value||'';
+    const hf=document.getElementById('tc-hf')?.value||'';
+    const obj={nombre:nom,fechaInicio:fi,horaInicio:hi,fechaFin:ff,horaFin:hf,
       tiempoFuera:tf,horasTotales:ht||0,
       costoPorHora:parseFloat(document.getElementById('tc-cph').value)||0,
       actividad:document.getElementById('tc-act').value.trim()};
