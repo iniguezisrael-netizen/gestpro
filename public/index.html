@@ -18381,6 +18381,7 @@ function _formMatCotiz(cotId, m, idx) {
   const isAdmin = session.rol==='admin';
   const cat = (db.catalogoMateriales||[]);
   showModal(isEdit?'Editar material':'+ Agregar material', `
+    <div id="mc-added-msg" style="display:none;color:#16a34a;font-size:0.84rem;font-weight:500;padding:4px 0;margin-bottom:4px"></div>
     ${cat.length ? `<p style="font-size:0.82rem;color:#3b82f6;margin-bottom:8px">💡 Tienes ${cat.length} materiales en catálogo — escribe para buscar y los precios se llenarán solos.</p>` : ''}
     <div class="form-group"><label>Material *</label>
       <input id="mc-nom" class="form-control" value="${esc(m.nombre||'')}" list="mc-list"
@@ -18423,11 +18424,25 @@ function _formMatCotiz(cotId, m, idx) {
     const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
     if (!cot) return;
     if (!cot.materiales) cot.materiales=[];
-    if (isEdit) cot.materiales[idx]=obj; else cot.materiales.push(obj);
-    saveDb('cotizacionesProduccion');
-    closeModal();
-    setTimeout(()=>verDetalleCotizacion(cotId),60);
-  }},{label:'Cancelar',cls:'btn-secondary',action:closeModal}]);
+    if (isEdit) {
+      cot.materiales[idx]=obj;
+      saveDb('cotizacionesProduccion');
+      closeModal();
+      setTimeout(()=>verDetalleCotizacion(cotId),60);
+    } else {
+      cot.materiales.push(obj);
+      saveDb('cotizacionesProduccion');
+      const nomEl=document.getElementById('mc-nom'); if(nomEl){nomEl.value='';nomEl.focus();}
+      const cantEl2=document.getElementById('mc-cant'); if(cantEl2) cantEl2.value='';
+      const uniEl2=document.getElementById('mc-uni'); if(uniEl2) uniEl2.value='';
+      const cuEl2=document.getElementById('mc-cu'); if(cuEl2) cuEl2.value='';
+      const puEl2=document.getElementById('mc-pu'); if(puEl2) puEl2.value='';
+      const totEl2=document.getElementById('mc-tot'); if(totEl2) totEl2.value='';
+      const tpuEl2=document.getElementById('mc-tpu'); if(tpuEl2) tpuEl2.value='';
+      const msgEl=document.getElementById('mc-added-msg');
+      if(msgEl){msgEl.textContent='✅ '+nom+' agregado';msgEl.style.display='block';setTimeout(()=>{msgEl.style.display='none';},2500);}
+    }
+  }},{label:'Cerrar',cls:'btn-secondary',action:()=>{closeModal();setTimeout(()=>verDetalleCotizacion(cotId),60);}}]);
   setTimeout(()=>{const el=document.getElementById('mc-nom');if(el)el.focus();},100);
 }
 
