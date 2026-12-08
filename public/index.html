@@ -1990,6 +1990,8 @@ let db = {
   entregaInsumos: load('gp_entregaInsumos', []),
   reportesEntrega: load('gp_reportesEntrega', []),
   reportesProduccion: load('gp_reportesProduccion', []),
+  agenda: load('gp_agenda', []),
+  recordatoriosPersonales: load('gp_recordatoriosPersonales', []),
 };
 let session = null;
 let nextId = load('gp_nextid', 100);
@@ -2609,6 +2611,8 @@ function _startRTDBListenerForCol(colName) {
       if (!r.recFecha || r.recFecha <= _hoyStr) r = { ...r, recHecho: true };
     }
     if ((loc.recSnoozeHasta || 0) > (r.recSnoozeHasta || 0)) r = { ...r, recSnoozeHasta: loc.recSnoozeHasta };
+    // Sticky recFecha: si RTDB no tiene recFecha pero local sí, conservar local
+    if (loc.recFecha && !r.recFecha && (!r.recordatorios || !r.recordatorios.length)) r = { ...r, recFecha: loc.recFecha, recHora: loc.recHora||'', recNota: loc.recNota||'', recUsuario: loc.recUsuario||'' };
     if (loc.recordatorios && loc.recordatorios.length) {
       const _srvRecs = r.recordatorios ? [...r.recordatorios] : [];
       loc.recordatorios.forEach(locEntry => {
