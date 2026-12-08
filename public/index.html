@@ -23632,7 +23632,7 @@ async function _eliminarPersonalRec(id) {
   closeModal();
   showModal('Eliminar recordatorio', '<p>¿Eliminar este recordatorio personal?</p>', [
     {label:'Cancelar', cls:'btn-outline', action:()=>closeModal()},
-    {label:'Eliminar', cls:'btn-danger', action:async()=>{ closeModal(); const updated=(db.recordatoriosPersonales||[]).filter(p=>p.id!==id); db.recordatoriosPersonales=updated; save('gp_recordatoriosPersonales',updated); await fsWriteCollection('recordatoriosPersonales',updated); renderAgenda(); }}
+    {label:'Eliminar', cls:'btn-danger', action:async()=>{ closeModal(); const updated=(db.recordatoriosPersonales||[]).filter(p=>p.id!==id); db.recordatoriosPersonales=updated; save('gp_recordatoriosPersonales',updated); await fsWriteCollection('recordatoriosPersonales',updated); const _pEl=document.querySelector('#_rec-panel [data-pers-id="'+id+'"]'); if(_pEl){_pEl.remove();const _pp=document.getElementById('_rec-panel');if(_pp&&!_pp.querySelector('.rec-item'))_pp.remove();} renderAgenda(); }}
   ]);
 }
 
