@@ -1081,7 +1081,7 @@ const _EMPRESA = {
 // ────────────────────────────────────────────────────────────────────────────
 
 // Colecciones de Firestore
-const FS_COLLECTIONS = ['materia','productos','consignacion','ventas','cotizaciones','cajas','reparaciones','bodegas','entregas','facturas','cobranza','vehiculos','produccion','catalogoMateriales','clientesCredito','clientes','herramientas','herramientasAsignadas','herramientasHistorial','herramientasReparacion','agenda','ordenesCompra','proveedores','checadas','checadorConfig','entregaInsumos','reportesEntrega','reportesProduccion','catConsig','recordatoriosPersonales'];
+const FS_COLLECTIONS = ['materia','productos','consignacion','ventas','cotizaciones','cajas','reparaciones','bodegas','entregas','facturas','cobranza','vehiculos','produccion','catalogoMateriales','clientesCredito','clientes','herramientas','herramientasAsignadas','herramientasHistorial','herramientasReparacion','agenda','ordenesCompra','proveedores','checadas','checadorConfig','entregaInsumos','reportesEntrega','reportesProduccion','cotizacionesProduccion','catConsig','recordatoriosPersonales'];
 // Colecciones críticas (dashboard). Las demás cargan lazy al navegar.
 const FS_CRITICAL_COLS = ['materia','productos','consignacion','ventas','cotizaciones','reparaciones','clientes'];
 const MATERIA_UBICACIONES = ['Bodega Oficina','Bodega Ventanería','Bodega Cocina','Almacén de Aluminio General','Almacén de Fierro'];
@@ -1990,6 +1990,7 @@ let db = {
   entregaInsumos: load('gp_entregaInsumos', []),
   reportesEntrega: load('gp_reportesEntrega', []),
   reportesProduccion: load('gp_reportesProduccion', []),
+  cotizacionesProduccion: load('gp_cotizacionesProduccion', []),
   agenda: load('gp_agenda', []),
   recordatoriosPersonales: load('gp_recordatoriosPersonales', []),
 };
@@ -2048,6 +2049,7 @@ const _LS_KEYS = {
   checadas: 'gp_checadas', checadorConfig: 'gp_checadorConfig',
   entregaInsumos: 'gp_entregaInsumos', reportesEntrega: 'gp_reportesEntrega',
   reportesProduccion: 'gp_reportesProduccion',
+  cotizacionesProduccion: 'gp_cotizacionesProduccion',
 };
 
 function saveDb(colChanged) {
@@ -2134,7 +2136,7 @@ async function _ejecutarRespaldo() {
   const FS_COL_KEYS = ['materia','productos','consignacion','ventas','cotizaciones',
     'cajas','reparaciones','produccion','catalogoMateriales','cobranza','clientesCredito',
     'clientes','bodegas','entregas','facturas','vehiculos','herramientas','herramientasAsignadas','herramientasHistorial','herramientasReparacion',
-    'ordenesCompra','proveedores','checadas','checadorConfig','entregaInsumos','reportesEntrega','reportesProduccion','agenda'];
+    'ordenesCompra','proveedores','checadas','checadorConfig','entregaInsumos','reportesEntrega','reportesProduccion','cotizacionesProduccion','agenda'];
   const snapshot = { _timestamp: ts, _version: 2 };
   FS_COL_KEYS.forEach(k => { snapshot[k] = db[k] || []; });
   const json = JSON.stringify(snapshot);
@@ -2511,7 +2513,7 @@ function _iniciarRespaldoAutomatico() {
       const FS_COL_KEYS = ['materia','productos','consignacion','ventas','cotizaciones',
         'cajas','reparaciones','produccion','catalogoMateriales','cobranza','clientesCredito',
         'clientes','bodegas','entregas','facturas','vehiculos','herramientas','herramientasAsignadas','herramientasHistorial','herramientasReparacion',
-        'ordenesCompra','proveedores','checadas','checadorConfig','entregaInsumos','reportesEntrega','reportesProduccion','agenda'];
+        'ordenesCompra','proveedores','checadas','checadorConfig','entregaInsumos','reportesEntrega','reportesProduccion','cotizacionesProduccion','agenda'];
       const exportData = {};
       FS_COL_KEYS.forEach(k => { exportData[k] = db[k] || []; });
       exportData._exportadoEn = new Date().toISOString();
@@ -3041,7 +3043,7 @@ const _PAGE_EXTRA_COLS = {
   'entregas':        ['entregas','bodegas','materia'],
   'facturas':        [], // sin listener automático — carga bajo demanda
   'vehiculos':       ['vehiculos'],
-  'produccion':      ['produccion','bodegas','reportesProduccion','materia','catalogoMateriales'], // ventas: inmediato ✓
+  'produccion':      ['produccion','bodegas','reportesProduccion','cotizacionesProduccion','materia','catalogoMateriales'], // ventas: inmediato ✓
   'agenda':          ['agenda','clientes'],                                                  // ventas: inmediato ✓
   'compras':         ['ordenesCompra','proveedores'],
   'herramientas':    ['herramientas','herramientasAsignadas','herramientasHistorial','reparaciones','herramientasReparacion'], // reparaciones cross-ref
@@ -18058,7 +18060,526 @@ function renderProduccion() {
           </tbody>
         </table>`}
       </div>
-    </div>`;
+    </div>
+    ${_renderCotizProdHTML()}`;
+}
+
+
+// ══════════════════════════════════════════════════════════════
+// COTIZACIONES DE PRODUCCIÓN
+// ══════════════════════════════════════════════════════════════
+
+function _renderCotizProdHTML() {
+  const isAdmin = session.rol === 'admin';
+  const todas = (db.cotizacionesProduccion||[]).slice().reverse();
+  const q = (window._cotizBusq||'').toLowerCase().trim();
+  const lista = q ? todas.filter(c=>(c.cliente||'').toLowerCase().includes(q)||(c.empresa||'').toLowerCase().includes(q)) : todas;
+  const eBg = {Borrador:'#f1f5f9',Enviada:'#eff6ff',Aprobada:'#dcfce7',Rechazada:'#fee2e2'};
+  const eCol = {Borrador:'#475569',Enviada:'#1d4ed8',Aprobada:'#166534',Rechazada:'#991b1b'};
+  return `
+<div class="card" style="margin-top:16px">
+  <div class="card-header">
+    <span class="card-title">🧮 Cotizaciones de Producción</span>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="text" placeholder="Buscar cliente o empresa…" value="${esc(window._cotizBusq||'')}"
+        oninput="window._cotizBusq=this.value;renderProduccion()"
+        style="border:1.5px solid var(--border);border-radius:8px;padding:5px 10px;font-size:0.82rem;width:200px" />
+      <button class="btn btn-primary btn-sm" onclick="nuevaCotizacionProduccion()">+ Nueva cotización</button>
+    </div>
+  </div>
+  <div style="padding:12px">
+    ${!lista.length ? `<p style="color:#94a3b8;text-align:center;padding:24px 8px">${q?'Sin resultados para "'+esc(q)+'"':'Sin cotizaciones. Usa + Nueva cotización para empezar.'}</p>` : `
+    <div style="overflow-x:auto">
+    <table class="table" style="width:100%;border-collapse:collapse">
+      <thead><tr><th>Descripción</th><th>Cliente</th><th>Empresa</th><th>Fecha</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody>
+        ${lista.map(c=>`<tr>
+          <td><strong>${esc(c.nombre||'—')}</strong></td>
+          <td>${esc(c.cliente||'—')}</td>
+          <td>${esc(c.empresa||'—')}</td>
+          <td style="font-size:0.82rem;white-space:nowrap">${c.fecha||'—'}</td>
+          <td><span style="background:${eBg[c.estadoCot]||'#f1f5f9'};color:${eCol[c.estadoCot]||'#475569'};padding:2px 9px;border-radius:12px;font-size:0.79rem">${c.estadoCot||'Borrador'}</span></td>
+          <td><button class="btn btn-sm" style="background:#3b82f6;color:#fff" onclick="verDetalleCotizacion('${c.id}')">⋯ Ver</button></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    </div>`}
+  </div>
+</div>`;
+}
+
+function nuevaCotizacionProduccion() {
+  if (!can(ROLES_PRODUCCION)) return;
+  showModal('+ Nueva Cotización de Producción', `
+    <div class="form-group"><label>Descripción del trabajo *</label>
+      <input id="cot-nom" class="form-control" placeholder="Ej: Camper doble eje 6×2" /></div>
+    <div class="form-group"><label>Cliente</label>
+      <input id="cot-cli" class="form-control" placeholder="Nombre del cliente" /></div>
+    <div class="form-group"><label>Empresa</label>
+      <input id="cot-emp" class="form-control" placeholder="Empresa (opcional)" /></div>
+  `, [{label:'✅ Crear', cls:'btn-primary', action:_guardarNuevaCotiz},
+      {label:'Cancelar', cls:'btn-secondary', action:closeModal}]);
+  setTimeout(()=>{const el=document.getElementById('cot-nom');if(el)el.focus();},100);
+}
+
+function _guardarNuevaCotiz() {
+  const nombre = (document.getElementById('cot-nom').value||'').trim();
+  if (!nombre) { _info('Escribe una descripción para la cotización.'); return; }
+  if (!db.cotizacionesProduccion) db.cotizacionesProduccion = [];
+  const cotiz = {
+    id: String(sid()), nombre,
+    cliente: (document.getElementById('cot-cli').value||'').trim(),
+    empresa: (document.getElementById('cot-emp').value||'').trim(),
+    fecha: today(), estadoCot: 'Borrador',
+    trabajadores:[], materiales:[], gastos:[], notas:''
+  };
+  db.cotizacionesProduccion.push(cotiz);
+  saveDb('cotizacionesProduccion');
+  closeModal();
+  renderProduccion();
+  verDetalleCotizacion(cotiz.id);
+}
+
+function _cotizCampo(cotId, campo, valor) {
+  const cot = (db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+  if (!cot) return;
+  cot[campo] = valor;
+  saveDb('cotizacionesProduccion');
+}
+
+function _eliminarCotizacion(cotId) {
+  if (!confirm('¿Eliminar esta cotización? Esta acción no se puede deshacer.')) return;
+  db.cotizacionesProduccion = (db.cotizacionesProduccion||[]).filter(c=>c.id!==cotId);
+  saveDb('cotizacionesProduccion');
+  renderProduccion();
+}
+
+function verDetalleCotizacion(cotId) {
+  if (!can(ROLES_PRODUCCION)) return;
+  const cot = (db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+  if (!cot) return;
+  const isAdmin = session.rol==='admin';
+  const trab = cot.trabajadores||[];
+  const mats = cot.materiales||[];
+  const gastos = cot.gastos||[];
+  const costoTrab = trab.reduce((s,t)=>s+(parseFloat(t.horasTotales)||0)*(parseFloat(t.costoPorHora)||0),0);
+  const costoMats = mats.reduce((s,m)=>s+(parseFloat(m.total)||0),0);
+  const publMats  = mats.reduce((s,m)=>s+(parseFloat(m.totalPublico)||0),0);
+  const costoGast = gastos.reduce((s,g)=>s+(parseFloat(g.monto)||0),0);
+  const costoTotal= costoTrab+costoMats+costoGast;
+  const totalHoras= trab.reduce((s,t)=>s+(parseFloat(t.horasTotales)||0),0);
+  const sinFin    = trab.filter(t=>!t.fechaFin||!t.horaFin);
+
+  const body = `
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+  <div class="form-group" style="margin:0"><label>Descripción</label>
+    <input class="form-control" value="${esc(cot.nombre||'')}" onchange="_cotizCampo('${cotId}','nombre',this.value)" /></div>
+  <div class="form-group" style="margin:0"><label>Estado</label>
+    <select class="form-control" onchange="_cotizCampo('${cotId}','estadoCot',this.value);renderProduccion()">
+      ${['Borrador','Enviada','Aprobada','Rechazada'].map(e=>`<option ${cot.estadoCot===e?'selected':''}>${e}</option>`).join('')}
+    </select></div>
+  <div class="form-group" style="margin:0"><label>Cliente</label>
+    <input class="form-control" value="${esc(cot.cliente||'')}" onchange="_cotizCampo('${cotId}','cliente',this.value)" /></div>
+  <div class="form-group" style="margin:0"><label>Empresa</label>
+    <input class="form-control" value="${esc(cot.empresa||'')}" onchange="_cotizCampo('${cotId}','empresa',this.value)" /></div>
+</div>
+${isAdmin ? `
+<hr style="margin:12px 0">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+  <strong>👷 Trabajadores</strong>
+  <button class="btn btn-sm btn-primary" onclick="_addTrabCotiz('${cotId}')">+ Agregar</button>
+</div>
+${trab.length ? `<div style="overflow-x:auto;margin-bottom:12px">
+<table class="table" style="width:100%;font-size:0.81rem;border-collapse:collapse">
+<thead><tr><th>Nombre</th><th>F.Inicio</th><th>H.Ini</th><th>F.Fin</th><th>H.Fin</th><th>Fuera(m)</th><th>Horas</th><th>$/hr</th><th>Costo</th><th>Actividad</th><th></th></tr></thead>
+<tbody>
+  ${trab.map((t,i)=>{
+    const c=(parseFloat(t.horasTotales)||0)*(parseFloat(t.costoPorHora)||0);
+    const sf=!t.fechaFin||!t.horaFin;
+    return `<tr style="${sf?'background:#fff7ed':''}">
+      <td>${esc(t.nombre)}</td>
+      <td style="font-size:0.75rem">${t.fechaInicio||'—'}</td>
+      <td>${t.horaInicio||'—'}</td>
+      <td style="font-size:0.75rem;${sf?'color:#f59e0b;font-weight:600':''}">${t.fechaFin||'⚠️'}</td>
+      <td style="${sf?'color:#f59e0b;font-weight:600':''}">${t.horaFin||'—'}</td>
+      <td>${t.tiempoFuera||'—'}</td>
+      <td><strong>${_fmtHoras(parseFloat(t.horasTotales))||t.horasTotales||'—'}</strong></td>
+      <td>$${parseFloat(t.costoPorHora||0).toFixed(2)}</td>
+      <td>${t.costoPorHora?'$'+c.toFixed(2):'—'}</td>
+      <td style="font-size:0.75rem;max-width:80px;overflow:hidden;text-overflow:ellipsis">${esc(t.actividad||'—')}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm" style="background:#f59e0b;color:#fff;margin-right:2px" onclick="_editTrabCotiz('${cotId}',${i})">✏️</button>
+        <button class="btn btn-sm btn-danger" onclick="_delTrabCotiz('${cotId}',${i})">✕</button>
+      </td>
+    </tr>`; }).join('')}
+  <tr style="font-weight:600;background:#f8fafc">
+    <td colspan="6" style="text-align:right">Totales:</td>
+    <td>${_fmtHoras(totalHoras)}</td><td></td>
+    <td>$${costoTrab.toFixed(2)}</td><td colspan="2"></td>
+  </tr>
+</tbody></table></div>`
+: '<p style="color:#94a3b8;font-size:0.85rem;margin-bottom:12px">Sin trabajadores estimados.</p>'}
+` : `<hr style="margin:12px 0">
+<p style="font-size:0.82rem;color:#94a3b8;background:#f8fafc;border-radius:8px;padding:10px">⏱ Los tiempos de trabajadores solo los puede ver y editar el administrador.</p>`}
+
+<hr style="margin:12px 0">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+  <strong>🧱 Materiales</strong>
+  <button class="btn btn-sm btn-primary" onclick="_addMatCotiz('${cotId}')">+ Agregar</button>
+</div>
+${mats.length ? `<div style="overflow-x:auto;margin-bottom:12px">
+<table class="table" style="width:100%;font-size:0.84rem;border-collapse:collapse">
+<thead><tr>
+  <th>Material</th><th>Cant.</th><th>Unidad</th>
+  ${isAdmin?'<th>Costo u.</th><th>Total costo</th>':''}
+  <th>P.Público u.</th><th>Total cliente</th><th></th>
+</tr></thead>
+<tbody>
+  ${mats.map((m,i)=>`<tr>
+    <td>${esc(m.nombre)}</td><td>${m.cantidad}</td><td>${esc(m.unidad||'—')}</td>
+    ${isAdmin?`<td style="color:#64748b">$${parseFloat(m.costoUnit||0).toFixed(2)}</td><td style="font-weight:600">$${parseFloat(m.total||0).toFixed(2)}</td>`:''}
+    <td style="color:#2563eb">$${parseFloat(m.precioPublico||0).toFixed(2)}</td>
+    <td style="font-weight:600;color:#2563eb">$${parseFloat(m.totalPublico||0).toFixed(2)}</td>
+    <td style="white-space:nowrap">
+      <button class="btn btn-sm" style="background:#f59e0b;color:#fff;margin-right:2px" onclick="_editMatCotiz('${cotId}',${i})">✏️</button>
+      <button class="btn btn-sm btn-danger" onclick="_delMatCotiz('${cotId}',${i})">✕</button>
+    </td>
+  </tr>`).join('')}
+  ${isAdmin?`<tr style="font-weight:600;background:#f8fafc">
+    <td colspan="3" style="text-align:right">Totales:</td>
+    <td style="color:#64748b">—</td><td>$${costoMats.toFixed(2)}</td>
+    <td style="color:#2563eb">—</td><td style="color:#2563eb">$${publMats.toFixed(2)}</td><td></td>
+  </tr>`:''}
+</tbody></table></div>`
+: '<p style="color:#94a3b8;font-size:0.85rem;margin-bottom:8px">Sin materiales agregados.</p>'}
+
+${isAdmin ? `
+<hr style="margin:12px 0">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+  <strong>💸 Gastos adicionales</strong>
+  <button class="btn btn-sm btn-primary" onclick="_addGastCotiz('${cotId}')">+ Agregar</button>
+</div>
+${gastos.length ? `<table class="table" style="width:100%;font-size:0.85rem;border-collapse:collapse;margin-bottom:12px">
+<thead><tr><th>Concepto</th><th>Monto</th><th></th></tr></thead>
+<tbody>
+  ${gastos.map((g,i)=>`<tr>
+    <td>${esc(g.concepto)}</td>
+    <td>$${parseFloat(g.monto||0).toFixed(2)}</td>
+    <td><button class="btn btn-sm btn-danger" onclick="_delGastCotiz('${cotId}',${i})">✕</button></td>
+  </tr>`).join('')}
+  <tr style="font-weight:600;background:#f8fafc">
+    <td style="text-align:right">Total gastos:</td><td>$${costoGast.toFixed(2)}</td><td></td>
+  </tr>
+</tbody></table>`
+: '<p style="color:#94a3b8;font-size:0.85rem;margin-bottom:8px">Sin gastos adicionales.</p>'}
+
+<hr style="margin:12px 0">
+${sinFin.length ? `<div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:10px;margin-bottom:8px;font-size:0.87rem;color:#9a3412">
+  ⚠️ <strong>${sinFin.length} trabajador${sinFin.length!==1?'es':''}</strong> sin fecha/hora de fin — costo podría ser incompleto.
+</div>`:''}
+<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px">
+  <div style="font-size:0.83rem;color:#64748b;margin-bottom:8px">📊 Resumen de costos (interno)</div>
+  <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>👷 Mano de obra</span><span>$${costoTrab.toFixed(2)}</span></div>
+  <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>🧱 Materiales (costo)</span><span>$${costoMats.toFixed(2)}</span></div>
+  <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span>💸 Gastos adicionales</span><span>$${costoGast.toFixed(2)}</span></div>
+  <div style="display:flex;justify-content:space-between;font-size:1.05rem;font-weight:700;border-top:2px solid #86efac;padding-top:8px;color:#166534">
+    <span>💰 TOTAL COSTO</span><span>$${costoTotal.toFixed(2)}</span>
+  </div>
+</div>
+`:''}
+${cot.notas?`<div style="margin-top:12px;padding:8px;background:#f8fafc;border-radius:6px;font-size:0.85rem"><strong>Notas:</strong> ${esc(cot.notas)}</div>`:''}`;
+
+  showModal('🧮 ' + esc(cot.nombre||'Cotización'), body, [
+    {label:'🖨️ PDF Cliente', cls:'btn-secondary', action:()=>_imprimirPDFCotizacion(cotId)},
+    ...(isAdmin?[{label:'🗑️ Eliminar', cls:'btn-danger', action:()=>{closeModal();_eliminarCotizacion(cotId);}}]:[]),
+    {label:'✕ Cerrar', cls:'btn-secondary', action:closeModal}
+  ]);
+}
+
+// ─── TRABAJADORES ────────────────────────────────────────────
+
+function _formTrabCotiz(cotId, t, idx) {
+  const isEdit = idx !== undefined;
+  showModal(isEdit?'Editar trabajador':'+ Agregar trabajador', `
+    <div class="form-group"><label>Nombre *</label>
+      <input id="tc-nom" class="form-control" value="${esc(t.nombre||'')}" /></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="form-group" style="margin:0"><label>Fecha inicio</label>
+        <input id="tc-fi" type="date" class="form-control" value="${t.fechaInicio||''}" /></div>
+      <div class="form-group" style="margin:0"><label>Hora inicio</label>
+        <input id="tc-hi" type="time" class="form-control" value="${t.horaInicio||''}" /></div>
+      <div class="form-group" style="margin:0"><label>Fecha fin</label>
+        <input id="tc-ff" type="date" class="form-control" value="${t.fechaFin||''}" /></div>
+      <div class="form-group" style="margin:0"><label>Hora fin</label>
+        <input id="tc-hf" type="time" class="form-control" value="${t.horaFin||''}" /></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+      <div class="form-group" style="margin:0"><label>Tiempo fuera (min)</label>
+        <input id="tc-tf" type="number" min="0" class="form-control" value="${t.tiempoFuera||0}" /></div>
+      <div class="form-group" style="margin:0"><label>Horas totales</label>
+        <input id="tc-ht" type="number" step="0.01" class="form-control" value="${t.horasTotales||''}" placeholder="Se calcula auto" /></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+      <div class="form-group" style="margin:0"><label>Costo por hora ($)</label>
+        <input id="tc-cph" type="number" step="0.01" class="form-control" value="${t.costoPorHora||''}" /></div>
+      <div class="form-group" style="margin:0"><label>Actividad</label>
+        <input id="tc-act" class="form-control" value="${esc(t.actividad||'')}" /></div>
+    </div>
+    <p style="font-size:0.8rem;color:#94a3b8;margin-top:8px">Si ingresas fechas y horas, las horas totales se calculan automáticamente.</p>
+  `, [{label:isEdit?'💾 Guardar':'✅ Agregar', cls:'btn-primary', action:()=>{
+    const nom=(document.getElementById('tc-nom').value||'').trim();
+    if (!nom) { _info('Escribe el nombre del trabajador.'); return; }
+    const fi=document.getElementById('tc-fi').value;
+    const hi=document.getElementById('tc-hi').value;
+    const ff=document.getElementById('tc-ff').value;
+    const hf=document.getElementById('tc-hf').value;
+    const tf=parseFloat(document.getElementById('tc-tf').value)||0;
+    let ht=parseFloat(document.getElementById('tc-ht').value)||0;
+    if (fi&&hi&&ff&&hf) {
+      const ini=new Date(fi+'T'+hi+':00'),fin2=new Date(ff+'T'+hf+':00');
+      const mins=((fin2-ini)/60000)-tf;
+      if (mins>0) ht=Math.round(mins/60*100)/100;
+    }
+    const obj={nombre:nom,fechaInicio:fi,horaInicio:hi,fechaFin:ff,horaFin:hf,
+      tiempoFuera:tf,horasTotales:ht||0,
+      costoPorHora:parseFloat(document.getElementById('tc-cph').value)||0,
+      actividad:document.getElementById('tc-act').value.trim()};
+    const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+    if (!cot) return;
+    if (!cot.trabajadores) cot.trabajadores=[];
+    if (isEdit) cot.trabajadores[idx]=obj; else cot.trabajadores.push(obj);
+    saveDb('cotizacionesProduccion');
+    closeModal();
+    setTimeout(()=>verDetalleCotizacion(cotId),60);
+  }},{label:'Cancelar',cls:'btn-secondary',action:closeModal}]);
+  setTimeout(()=>{const el=document.getElementById('tc-nom');if(el)el.focus();},100);
+}
+
+function _addTrabCotiz(cotId) { _formTrabCotiz(cotId,{},undefined); }
+function _editTrabCotiz(cotId,idx) {
+  const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+  if (!cot) return;
+  _formTrabCotiz(cotId,(cot.trabajadores||[])[idx]||{},idx);
+}
+function _delTrabCotiz(cotId,idx) {
+  if (!confirm('¿Eliminar este trabajador?')) return;
+  const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+  if (!cot||!cot.trabajadores) return;
+  cot.trabajadores.splice(idx,1);
+  saveDb('cotizacionesProduccion');
+  closeModal();
+  setTimeout(()=>verDetalleCotizacion(cotId),60);
+}
+
+// ─── MATERIALES ──────────────────────────────────────────────
+
+function _formMatCotiz(cotId, m, idx) {
+  const isEdit = idx !== undefined;
+  const isAdmin = session.rol==='admin';
+  const titList = (db.materia||[]).slice().sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'')).slice(0,300);
+  showModal(isEdit?'Editar material':'+ Agregar material', `
+    <div class="form-group"><label>Material *</label>
+      <input id="mc-nom" class="form-control" value="${esc(m.nombre||'')}" list="mc-list"
+        placeholder="Busca o escribe el material…" oninput="_autoLlenarMatCotiz(this.value)" />
+      <datalist id="mc-list">
+        ${titList.map(r=>`<option value="${esc(r.nombre)}">`).join('')}
+      </datalist>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="form-group" style="margin:0"><label>Cantidad *</label>
+        <input id="mc-cant" type="number" step="0.001" min="0" class="form-control" value="${m.cantidad||''}" oninput="_recalcMatCotiz()" /></div>
+      <div class="form-group" style="margin:0"><label>Unidad</label>
+        <input id="mc-uni" class="form-control" value="${esc(m.unidad||'')}" placeholder="pza, m, kg…" /></div>
+    </div>
+    ${isAdmin?`
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+      <div class="form-group" style="margin:0"><label>Costo unitario ($)</label>
+        <input id="mc-cu" type="number" step="0.01" min="0" class="form-control" value="${m.costoUnit||''}" oninput="_recalcMatCotiz()" /></div>
+      <div class="form-group" style="margin:0"><label>Total costo</label>
+        <input id="mc-tot" class="form-control" readonly style="background:#f8fafc" value="${m.total||''}" /></div>
+    </div>`:''}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+      <div class="form-group" style="margin:0"><label>Precio público unit. ($)</label>
+        <input id="mc-pu" type="number" step="0.01" min="0" class="form-control" value="${m.precioPublico||''}" oninput="_recalcMatCotiz()" /></div>
+      <div class="form-group" style="margin:0"><label>Total cliente</label>
+        <input id="mc-tpu" class="form-control" readonly style="background:#f8fafc" value="${m.totalPublico||''}" /></div>
+    </div>
+  `, [{label:isEdit?'💾 Guardar':'✅ Agregar', cls:'btn-primary', action:()=>{
+    const nom=(document.getElementById('mc-nom').value||'').trim();
+    const cant=parseFloat(document.getElementById('mc-cant').value)||0;
+    if (!nom) { _info('Selecciona o escribe el material.'); return; }
+    if (!cant) { _info('La cantidad debe ser mayor a 0.'); return; }
+    const cuEl=document.getElementById('mc-cu');
+    const cu=cuEl?parseFloat(cuEl.value)||0:0;
+    const pu=parseFloat(document.getElementById('mc-pu').value)||0;
+    const obj={nombre:nom, cantidad:cant,
+      unidad:document.getElementById('mc-uni').value.trim(),
+      costoUnit:cu, total:Math.round(cant*cu*100)/100,
+      precioPublico:pu, totalPublico:Math.round(cant*pu*100)/100};
+    const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+    if (!cot) return;
+    if (!cot.materiales) cot.materiales=[];
+    if (isEdit) cot.materiales[idx]=obj; else cot.materiales.push(obj);
+    saveDb('cotizacionesProduccion');
+    closeModal();
+    setTimeout(()=>verDetalleCotizacion(cotId),60);
+  }},{label:'Cancelar',cls:'btn-secondary',action:closeModal}]);
+  setTimeout(()=>{const el=document.getElementById('mc-nom');if(el)el.focus();},100);
+}
+
+function _autoLlenarMatCotiz(nombre) {
+  const r=(db.materia||[]).find(m=>(m.nombre||'').toLowerCase()===nombre.toLowerCase());
+  if (!r) return;
+  const isAdmin=session.rol==='admin';
+  const uEl=document.getElementById('mc-uni'); if(uEl) uEl.value=r.unidad||'';
+  if (isAdmin) {
+    const cuEl=document.getElementById('mc-cu'); if(cuEl) cuEl.value=r.precio||'';
+  }
+  const puEl=document.getElementById('mc-pu'); if(puEl) puEl.value=r.precioPublico||r.precio||'';
+  _recalcMatCotiz();
+}
+
+function _recalcMatCotiz() {
+  const cant=parseFloat((document.getElementById('mc-cant')||{value:0}).value)||0;
+  const cuEl=document.getElementById('mc-cu');
+  const cu=cuEl?parseFloat(cuEl.value)||0:0;
+  const pu=parseFloat((document.getElementById('mc-pu')||{value:0}).value)||0;
+  const totEl=document.getElementById('mc-tot'); if(totEl) totEl.value=(cant*cu).toFixed(2);
+  const tpuEl=document.getElementById('mc-tpu'); if(tpuEl) tpuEl.value=(cant*pu).toFixed(2);
+}
+
+function _addMatCotiz(cotId) { _formMatCotiz(cotId,{},undefined); }
+function _editMatCotiz(cotId,idx) {
+  const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+  if (!cot) return;
+  _formMatCotiz(cotId,(cot.materiales||[])[idx]||{},idx);
+}
+function _delMatCotiz(cotId,idx) {
+  if (!confirm('¿Eliminar este material?')) return;
+  const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+  if (!cot||!cot.materiales) return;
+  cot.materiales.splice(idx,1);
+  saveDb('cotizacionesProduccion');
+  closeModal();
+  setTimeout(()=>verDetalleCotizacion(cotId),60);
+}
+
+// ─── GASTOS ───────────────────────────────────────────────────
+
+function _addGastCotiz(cotId) {
+  showModal('+ Gasto adicional', `
+    <div class="form-group"><label>Concepto *</label>
+      <input id="gc-con" class="form-control" placeholder="Ej: Flete, herramienta especial…" /></div>
+    <div class="form-group"><label>Monto ($)</label>
+      <input id="gc-mon" type="number" step="0.01" min="0" class="form-control" /></div>
+  `, [{label:'✅ Agregar', cls:'btn-primary', action:()=>{
+    const con=(document.getElementById('gc-con').value||'').trim();
+    if (!con) { _info('Escribe el concepto del gasto.'); return; }
+    const mon=parseFloat(document.getElementById('gc-mon').value)||0;
+    const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+    if (!cot) return;
+    if (!cot.gastos) cot.gastos=[];
+    cot.gastos.push({concepto:con,monto:mon});
+    saveDb('cotizacionesProduccion');
+    closeModal();
+    setTimeout(()=>verDetalleCotizacion(cotId),60);
+  }},{label:'Cancelar',cls:'btn-secondary',action:closeModal}]);
+  setTimeout(()=>{const el=document.getElementById('gc-con');if(el)el.focus();},100);
+}
+
+function _delGastCotiz(cotId,idx) {
+  if (!confirm('¿Eliminar este gasto?')) return;
+  const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+  if (!cot||!cot.gastos) return;
+  cot.gastos.splice(idx,1);
+  saveDb('cotizacionesProduccion');
+  closeModal();
+  setTimeout(()=>verDetalleCotizacion(cotId),60);
+}
+
+// ─── PDF CLIENTE ──────────────────────────────────────────────
+
+function _imprimirPDFCotizacion(cotId) {
+  const cot=(db.cotizacionesProduccion||[]).find(c=>c.id===cotId);
+  if (!cot) return;
+  const mats=cot.materiales||[];
+  const trab=cot.trabajadores||[];
+  const gastos=cot.gastos||[];
+  const totPubl=mats.reduce((s,m)=>s+(parseFloat(m.totalPublico)||0),0);
+  const costoTrab=trab.reduce((s,t)=>s+(parseFloat(t.horasTotales)||0)*(parseFloat(t.costoPorHora)||0),0);
+  const costoGast=gastos.reduce((s,g)=>s+(parseFloat(g.monto)||0),0);
+  const totalGeneral=totPubl+costoTrab+costoGast;
+
+  const filas=mats.map(m=>`
+    <tr>
+      <td>${esc(m.nombre)}</td>
+      <td style="text-align:center">${m.cantidad}</td>
+      <td style="text-align:center">${esc(m.unidad||'—')}</td>
+      <td style="text-align:right">$${parseFloat(m.precioPublico||0).toFixed(2)}</td>
+      <td style="text-align:right"><strong>$${parseFloat(m.totalPublico||0).toFixed(2)}</strong></td>
+    </tr>`).join('');
+
+  const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+<title>Cotización — ${esc(cot.nombre||'Sin nombre')}</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,Helvetica,sans-serif;font-size:11pt;padding:20mm;color:#1a1a1a;background:#fff}
+h1{font-size:18pt;color:#1e3a5f;margin-bottom:4px}
+h2{font-size:11.5pt;border-bottom:2px solid #1e3a5f;padding-bottom:4px;margin:16px 0 8px;color:#1e3a5f}
+.meta{display:grid;grid-template-columns:120px 1fr;gap:3px 12px;margin-bottom:14px;font-size:10.5pt}
+.meta .lbl{font-weight:600;color:#374151}
+.badge{display:inline-block;background:#eff6ff;color:#1d4ed8;padding:2px 8px;border-radius:10px;font-size:9pt}
+table{width:100%;border-collapse:collapse;margin-bottom:12px}
+th{background:#1e3a5f;color:#fff;padding:6px 10px;font-size:9.5pt;text-align:left}
+td{padding:5px 10px;border-bottom:1px solid #e5e7eb;font-size:10pt;vertical-align:top}
+tr:nth-child(even) td{background:#f9fafb}
+.sub-total td{font-weight:700;background:#f0f4f8;border-top:2px solid #1e3a5f}
+.grand{background:#1e3a5f;color:#fff;padding:12px 16px;border-radius:8px;font-size:14pt;font-weight:700;display:flex;justify-content:space-between;margin-top:12px}
+.foot{margin-top:28px;font-size:9pt;color:#9ca3af;text-align:center;border-top:1px solid #e5e7eb;padding-top:10px}
+@media print{body{padding:12mm}.no-print{display:none}}
+</style></head><body>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">
+  <div>
+    <h1>Cotización de Producción</h1>
+    <p style="color:#6b7280;font-size:9.5pt;margin-top:4px">Fecha: <strong>${cot.fecha||'—'}</strong> &nbsp;·&nbsp; <span class="badge">${cot.estadoCot||'Borrador'}</span></p>
+  </div>
+</div>
+<div class="meta">
+  <span class="lbl">Descripción:</span><span>${esc(cot.nombre||'—')}</span>
+  <span class="lbl">Cliente:</span><span>${esc(cot.cliente||'—')}</span>
+  <span class="lbl">Empresa:</span><span>${esc(cot.empresa||'—')}</span>
+</div>
+
+<h2>Materiales</h2>
+${mats.length?`<table>
+<thead><tr><th>Material</th><th style="text-align:center;width:70px">Cant.</th><th style="text-align:center;width:70px">Unidad</th><th style="text-align:right;width:110px">P. Público</th><th style="text-align:right;width:110px">Total</th></tr></thead>
+<tbody>
+${filas}
+<tr class="sub-total"><td colspan="4" style="text-align:right">Subtotal materiales:</td><td style="text-align:right">$${totPubl.toFixed(2)}</td></tr>
+</tbody></table>`:'<p style="color:#9ca3af;font-size:10pt;margin-bottom:12px">Sin materiales.</p>'}
+
+<h2>Mano de obra</h2>
+<table>
+<thead><tr><th>Concepto</th><th style="text-align:right;width:150px">Cargo</th></tr></thead>
+<tbody>
+<tr><td>Fabricación e instalación</td><td style="text-align:right">$${costoTrab.toFixed(2)}</td></tr>
+</tbody></table>
+
+${gastos.length?`<h2>Otros cargos</h2>
+<table><thead><tr><th>Concepto</th><th style="text-align:right;width:150px">Monto</th></tr></thead><tbody>
+${gastos.map(g=>`<tr><td>${esc(g.concepto)}</td><td style="text-align:right">$${parseFloat(g.monto||0).toFixed(2)}</td></tr>`).join('')}
+</tbody></table>`:''}
+
+<div class="grand"><span>TOTAL GENERAL</span><span>$${totalGeneral.toFixed(2)}</span></div>
+<div class="foot">Los precios están sujetos a confirmación previa por escrito.</div>
+</body></html>`;
+
+  const w=window.open('','_blank','width=860,height=1100');
+  if (!w) { _info('El navegador bloqueó la ventana. Permite ventanas emergentes e intenta de nuevo.'); return; }
+  w.document.write(html);
+  w.document.close();
+  w.focus();
+  setTimeout(()=>w.print(),450);
 }
 
 let _emUltimoPedido = '';
@@ -22735,7 +23256,7 @@ async function exportarDatosJSON() {
     'clientes','bodegas','entregas','facturas','vehiculos',
     'herramientas','herramientasAsignadas','herramientasHistorial',
     'ordenesCompra','proveedores','checadas','checadorConfig',
-    'entregaInsumos','reportesEntrega','reportesProduccion','agenda'];
+    'entregaInsumos','reportesEntrega','reportesProduccion','cotizacionesProduccion','agenda'];
   FS_COL_KEYS.forEach(k => { exportData[k] = db[k] || []; });
   exportData._nextId = nextId;
   exportData._exportadoEn = new Date().toISOString();
