@@ -2830,6 +2830,10 @@ function _startSingleCollectionListener(colName) {
               result = { ...result, recHecho: true };
             }
             if (localItem && (localItem.recSnoozeHasta || 0) > (result.recSnoozeHasta || 0)) result = { ...result, recSnoozeHasta: localItem.recSnoozeHasta };
+            // Sticky recFecha: si Firestore no tiene recFecha pero local sí, conservar local
+            if (localItem && localItem.recFecha && !result.recFecha && (!result.recordatorios || !result.recordatorios.length)) {
+              result = { ...result, recFecha: localItem.recFecha, recHora: localItem.recHora||'', recNota: localItem.recNota||'', recUsuario: localItem.recUsuario||'' };
+            }
             // recordatorios[] sticky — preservar hecho=true y snoozeHasta por usuario
             if (localItem && localItem.recordatorios && localItem.recordatorios.length) {
               const _srvRecs14 = result.recordatorios ? [...result.recordatorios] : [];
@@ -2945,6 +2949,10 @@ function _startSingleCollectionListener(colName) {
                 merged.recHecho = true;
               }
               if ((localItem.recSnoozeHasta || 0) > (merged.recSnoozeHasta || 0)) merged.recSnoozeHasta = localItem.recSnoozeHasta;
+              // Sticky recFecha: si Firestore no tiene recFecha pero local sí, conservar local
+              if (localItem.recFecha && !merged.recFecha && (!merged.recordatorios || !merged.recordatorios.length)) {
+                merged.recFecha = localItem.recFecha; merged.recHora = localItem.recHora||''; merged.recNota = localItem.recNota||''; merged.recUsuario = localItem.recUsuario||'';
+              }
               // recordatorios[] sticky — preservar hecho=true y snoozeHasta por usuario
               if (localItem.recordatorios && localItem.recordatorios.length) {
                 const _srvRecs14b = merged.recordatorios ? [...merged.recordatorios] : [];
