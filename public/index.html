@@ -18386,7 +18386,7 @@ function _formMatCotiz(cotId, m, idx) {
       <input id="mc-nom" class="form-control" value="${esc(m.nombre||'')}" list="mc-list"
         placeholder="Busca o escribe el material…" oninput="_autoLlenarMatCotiz(this.value)" autocomplete="off" />
       <datalist id="mc-list">
-        ${cat.slice().sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'')).slice(0,300).map(r=>`<option value="${esc(r.nombre)}">`).join('')}
+        ${cat.slice().sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'')).map(r=>`<option value="${esc(r.nombre)}">`).join('')}
       </datalist>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
