@@ -23630,10 +23630,10 @@ async function posponerPersonal(id) {
 
 async function _eliminarPersonalRec(id) {
   closeModal();
-  if (!confirm('¿Eliminar este recordatorio personal?')) return;
-  const updated = (db.recordatoriosPersonales||[]).filter(p => p.id !== id);
-  await fsWriteCollection('recordatoriosPersonales', updated);
-  renderAgenda();
+  openModal('Eliminar recordatorio', '<p>¿Eliminar este recordatorio personal?</p>', [
+    {label:'Cancelar', cls:'btn-outline', action:()=>closeModal()},
+    {label:'Eliminar', cls:'btn-danger', action:async()=>{ closeModal(); const updated=(db.recordatoriosPersonales||[]).filter(p=>p.id!==id); await fsWriteCollection('recordatoriosPersonales',updated); renderAgenda(); }}
+  ]);
 }
 
 function _agCalSetSem(off) {
