@@ -184,3 +184,40 @@ Carpeta: `C:\Users\israe\Documents\respaldo app sistemas La Cuesta\`
 - `local-backups/YYYY-MM-DD_HH-mm-rtdb.json` — subido por `backup-gestpro.ps1` (diario)
 - `rtdb-snapshots/rtdb-YYYY-MM-DD_HH-mm.json` — subido por `backup-rtdb-2h.ps1` (cada 2h)
 - `backups/` — subido por Cloud Function (diario 1am)
+
+---
+
+## Protocolo obligatorio antes de cada modificación de código
+
+### 1. Verificar estado Git
+```bash
+git status --short
+```
+Si hay cambios no commiteados del usuario → NO continuar. Avisar primero.
+
+### 2. Crear punto de restauración
+```bash
+git tag restore/YYYY-MM-DD-pre-descripcion
+```
+Ejemplo: `git tag restore/2026-12-08-pre-fix-abono`
+Obligatorio antes de CUALQUIER cambio a index.html o sw.js.
+
+### 3. Análisis de impacto (antes de modificar)
+Antes de tocar cualquier función:
+- `grep -n "nombreFuncion" public/index.html` — encontrar todas las referencias
+- Identificar variables globales que usa (`db`, `session`, `nextId`, etc.)
+- Identificar qué colecciones lee/escribe
+- Listar funciones que la llaman y funciones que ella llama
+No proponer cambio hasta completar este análisis.
+
+### 4. Después del cambio
+- Verificar visualmente en la app que la función modificada funciona
+- Verificar que las funciones relacionadas (identificadas en paso 3) siguen funcionando
+- Solo entonces: commit + push + deploy
+
+### 5. Producción
+Nunca hacer deploy sin verificación previa. El deploy va siempre al final, no en medio.
+
+## Archivo de seguimiento entre sesiones
+`PROGRESO.md` — estado actual del proyecto, fixes aplicados y pendientes.
+Leer al inicio de cada sesión junto con este CLAUDE.md.
