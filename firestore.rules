@@ -82,6 +82,8 @@ service cloud.firestore {
     match /_meta/loginInfo { allow read: if isAdmin(); allow write: if isAdmin(); }
     // Contador de folios: roles comerciales pueden leer y escribir (para autogenerar folios de secretaria/auxiliar)
     match /_meta/counters { allow read: if hasValidRole(); allow write: if isComercial(); }
+    // _meta/nextid: contador de IDs — todos los roles válidos necesitan leer y reservar IDs al crear documentos.
+    match /_meta/nextid { allow read: if hasValidRole(); allow write: if hasValidRole(); }
     // _meta/config y demás docs de _meta: protegidos, requieren rol válido.
     match /_meta/{doc}  { allow read: if hasValidRole(); allow write: if isAdmin(); }
 
