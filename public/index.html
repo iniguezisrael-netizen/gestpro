@@ -26984,9 +26984,10 @@ function _recSugsShow(q){
   const qs=(q||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
   const hits=[];
   const esc2=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  (db.cotizaciones||[]).filter(c=>!c.recHecho&&(c.recFecha||c.recSnoozeHasta)).forEach(c=>{
-    const hay=[c.cliente,c.ctEmpresa,c.recNota].map(s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()).join(' ');
-    if(hay.includes(qs))hits.push({tipo:'seg',id:c.id,nombre:c.cliente||'',sub:c.ctEmpresa||'',nota:c.recNota||''});
+  (db.cotizaciones||[]).filter(c=>{const _r=_getMyRec(c);return !_r.hecho&&_r.fecha;}).forEach(c=>{
+    const _r=_getMyRec(c);
+    const hay=[c.cliente,c.ctEmpresa,_r.nota].map(s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()).join(' ');
+    if(hay.includes(qs))hits.push({tipo:'seg',id:c.id,nombre:c.cliente||'',sub:c.ctEmpresa||'',nota:_r.nota||''});
   });
   (db.recordatoriosPersonales||[]).filter(p=>!p.completado).forEach(p=>{
     const hay=[p.titulo,p.descripcion].map(s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()).join(' ');
