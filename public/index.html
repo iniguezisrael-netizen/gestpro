@@ -33,7 +33,7 @@
     --sidebar-w: 220px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overscroll-behavior-y: contain; touch-action: pan-y pinch-zoom; }
+  body { font-family: 'Inter', 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overscroll-behavior-y: contain; touch-action: pan-y pinch-zoom; }
   html { overscroll-behavior-y: contain; touch-action: pan-y pinch-zoom; }
   /* Eliminar retraso de 300ms en tap (tablets Android) */
   a, button, select, input, label, [onclick] { touch-action: manipulation; }
@@ -543,7 +543,7 @@
   }
   #splash-label {
     margin-top:14px; color:rgba(255,255,255,0.7);
-    font-size:0.82rem; font-family:'Segoe UI',sans-serif; letter-spacing:0.5px;
+    font-size:0.82rem; font-family:'Inter','Segoe UI',sans-serif; letter-spacing:0.5px;
   }
   @keyframes spin { to { transform:rotate(360deg); } }
 
@@ -23827,7 +23827,7 @@ window._abrirModalPosponer = function(id, tipo) {
     m = document.createElement('div');
     m.id = '_posponer-modal-overlay';
     m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:9999;backdrop-filter:blur(2px)';
-    m.innerHTML = `<div style="background:var(--card-bg,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,.18);width:min(340px,calc(100vw - 32px));overflow:hidden;font-family:inherit">
+    m.innerHTML = `<div style="background:var(--card-bg,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,.18);width:min(340px,calc(100vw - 32px));overflow:hidden;font-family:inherit;animation:modalIn 0.18s ease">
       <div style="padding:16px 20px 12px;border-bottom:1px solid var(--border,#e2e8f0)">
         <div style="font-weight:600;font-size:0.95rem">💤 Posponer hasta…</div>
         <div id="_posponer-nombre" style="font-size:0.78rem;color:#64748b;margin-top:2px"></div>
@@ -27061,7 +27061,7 @@ function _recSugsShow(q){
     const hay=[p.titulo,p.descripcion].map(s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()).join(' ');
     if(hay.includes(qs))hits.push({tipo:'pers',id:p.id,nombre:p.titulo||'',sub:'',nota:p.descripcion||''});
   });
-  if(!hits.length){dd.innerHTML='<div style="padding:10px 12px;color:#94a3b8;font-size:0.82rem">Sin resultados</div>';dd.style.display='block';return;}
+  if(!hits.length){dd.innerHTML='<div style="padding:14px 12px;color:#94a3b8;font-size:0.82rem;text-align:center">🔍 Sin resultados</div>';dd.style.display='block';return;}
   dd.innerHTML=hits.slice(0,10).map(m=>`<div class="rec-sug-item" onclick="event.stopPropagation();_recSugSelect('${m.tipo}','${m.id}')"><span class="rec-sug-nombre">${esc2(m.nombre)}</span>${m.sub?`<span class="rec-sug-sub">${esc2(m.sub)}</span>`:''}<span class="rec-sug-badge${m.tipo==='pers'?' pers':''}">${m.tipo==='seg'?'seguimiento':'personal'}</span>${m.nota?`<span class="rec-sug-nota">${esc2(m.nota.slice(0,55))}</span>`:''}</div>`).join('');
   dd.style.display='block';
   const closeDD=function(ev){if(!ev.target.closest||(!ev.target.closest('.rec-search-dd')&&!ev.target.closest('.rec-search-bar'))){dd.style.display='none';document.removeEventListener('click',closeDD);}};
@@ -27080,7 +27080,7 @@ function _abrirDetalleSeg(id) {
     document.body.appendChild(m);
     m.addEventListener('click', e => { if(e.target===m) m.style.display='none'; });
   }
-  m.innerHTML = `<div style="background:var(--card-bg,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,.18);width:min(360px,calc(100vw - 32px));overflow:hidden;font-family:inherit">
+  m.innerHTML = `<div style="background:var(--card-bg,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,.18);width:min(360px,calc(100vw - 32px));overflow:hidden;font-family:inherit;animation:modalIn 0.18s ease">
     <div style="padding:16px 20px 12px;border-bottom:1px solid var(--border,#e2e8f0);display:flex;align-items:center;gap:10px">
       <span style="font-size:1rem">🔔</span>
       <span style="font-weight:600;font-size:0.95rem;flex:1">Recordatorio</span>
