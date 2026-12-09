@@ -105,6 +105,7 @@ exports.crearUsuario = onCall(async (request) => {
   }
 
   await admin.firestore().collection('roles').doc(uid).set({ nombre, user: loginUser.toLowerCase(), rol });
+  await admin.auth().setCustomUserClaims(uid, { rol });
   return { ok: true, uid };
 });
 
@@ -926,3 +927,60 @@ exports.resolveAdminEmail = onRequest(
     res.json({ email: null });
   }
 );
+
+// ── migrarCustomClaims ───────────────────────────────────────────────────────
+// Paso de migración one-shot: lee todos los docs de la colección 'roles' en
+// Firestore y les asigna el custom claim { rol } en Firebase Auth.
+// Solo puede llamarla un admin. Correrla UNA vez antes de activar las reglas
+// nuevas de RTDB. Después de correrla, los tokens se renuevan solos en <1h.
+exports.migrarCustomClaims = onCall(async (request) => {
+  const { auth } = request;
+  if (!auth) throw new HttpsError('unauthenticated', 'Debes iniciar sesión.');
+
+  const callerSnap = await admin.firestore().collection('roles').doc(auth.uid).get();
+  if (!callerSnap.exists || callerSnap.data().rol !== 'admin') {
+    throw new HttpsError('permission-denied', 'Solo un administrador puede ejecutar esta migración.');
+  }
+
+  const snap = await admin.firestore().collection('roles').get();
+  const resultados = [];
+
+  for (const doc of snap.docs) {
+    const { rol } = doc.data();
+    if (!rol) {
+      resultados.push({ uid: doc.id, ok: false, error: 'Sin campo rol' });
+      continue;
+    }
+    try {
+      await admin.auth().setCustomUserClaims(doc.id, { rol });
+      resultados.push({ uid: doc.id, ok: true, rol });
+    } catch (e) {
+      resultados.push({ uid: doc.id, ok: false, error: e.message });
+    }
+  }
+
+  return { total: snap.size, resultados };
+});
+
+// ── editarRolUsuario ─────────────────────────────────────────────────────────
+// Actualiza nombre, user y rol en Firestore + sincroniza el custom claim en Auth.
+// Reemplaza la escritura directa a Firestore que hacía saveUser en el frontend.
+exports.editarRolUsuario = onCall(async (request) => {
+  const { auth, data } = request;
+  if (!auth) throw new HttpsError('unauthenticated', 'Debes iniciar sesión.');
+
+  const callerSnap = await admin.firestore().collection('roles').doc(auth.uid).get();
+  if (!callerSnap.exists || callerSnap.data().rol !== 'admin') {
+    throw new HttpsError('permission-denied', 'Solo un administrador puede editar usuarios.');
+  }
+
+  const { targetUid, nombre, user, rol } = data || {};
+  if (!targetUid || !nombre || !user || !rol) {
+    throw new HttpsError('invalid-argument', 'Faltan campos obligatorios.');
+  }
+
+  await admin.firestore().collection('roles').doc(targetUid).set({ nombre, user, rol });
+  await admin.auth().setCustomUserClaims(targetUid, { rol });
+
+  return { ok: true };
+});

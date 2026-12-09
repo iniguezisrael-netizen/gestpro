@@ -3,28 +3,28 @@
     ".read": false,
     ".write": false,
     "_meta": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.rol != null",
       "tombstones": {
-        ".write": "auth != null"
+        ".write": "auth != null && auth.token.rol != null"
       }
     },
     "db": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.rol != null",
       "$collection": {
-        ".read": "auth != null",
-        ".write": "auth != null"
+        ".read": "auth != null && auth.token.rol != null",
+        ".write": "auth != null && auth.token.rol != null"
       },
       "facturas": {
-        ".read": "auth != null",
-        ".write": "auth != null",
+        ".read": "auth != null && auth.token.rol != null",
+        ".write": "auth != null && auth.token.rol != null",
         ".indexOn": [
           "fecha"
         ]
       }
     },
     "autorizaciones": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      ".read": "auth != null && auth.token.rol != null",
+      ".write": "auth != null && auth.token.rol != null"
     },
     "recDescartados": {
       "$uid": {

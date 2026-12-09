@@ -13958,7 +13958,8 @@ async function saveUser(uid) {
   if (uid) {
     // Editar usuario existente — solo actualiza nombre y rol en Firestore
     try {
-      await firestore.collection('roles').doc(uid).set({ nombre, user, rol });
+      const callEditar = functions.httpsCallable('editarRolUsuario');
+      await callEditar({ targetUid: uid, nombre, user, rol });
     } catch(e) {
       _info('No se pudo guardar: ' + e.message); return;
     }
