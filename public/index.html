@@ -1876,6 +1876,27 @@ async function _rtdbWriteCollection(colName, arr) {
       });
       // null limpia entradas que ya no existen
       await rtdb.ref('db/' + colName).set(dataObj);
+      // [_ver_ids] Detectar registros que cambiaron/eliminaron y escribir timestamps
+      const _prev = (window._rtdbPrevData && window._rtdbPrevData[colName]) || {};
+      const _changedIds = [], _deletedIds = [];
+      cleanFinal.forEach(it => {
+        if (it && it.id != null) {
+          const _k = String(it.id);
+          if (_prev[_k] !== JSON.stringify(it)) _changedIds.push(_k);
+        }
+      });
+      Object.keys(_prev).forEach(k => { if (!dataObj[k]) _deletedIds.push(k); });
+      if (_changedIds.length || _deletedIds.length) {
+        const _verIdsUp = {};
+        _changedIds.forEach(k => { _verIdsUp[k] = Date.now(); });
+        _deletedIds.forEach(k => { _verIdsUp[k] = -1; });
+        rtdb.ref('db/_ver_ids/' + colName).update(_verIdsUp).catch(() => {});
+      }
+      // Actualizar snapshot local tras escritura
+      window._rtdbPrevData = window._rtdbPrevData || {};
+      const _newSnap = {};
+      cleanFinal.forEach(it => { if (it && it.id != null) _newSnap[String(it.id)] = JSON.stringify(it); });
+      window._rtdbPrevData[colName] = _newSnap;
     }
     // Version hash: marcar colección como actualizada en db/_ver
     rtdb.ref('db/_ver/' + colName).set(Date.now()).catch(() => {});
@@ -1927,6 +1948,8 @@ async function _rtdbDeleteFromCollection(colName, id) {
       return;
     }
     await rtdb.ref('db/' + colName + '/' + String(id)).remove();
+    // [_ver_ids] Tombstone — notificar a otros usuarios que este registro fue eliminado
+    rtdb.ref('db/_ver_ids/' + colName + '/' + String(id)).set(-1).catch(() => {});
   } catch(e) { console.warn('[rtdb-delete]', colName, id, e); }
 }
 
@@ -2376,10 +2399,50 @@ async function loadFromFirebase() {
               setTimeout(() => _verificarCajasAbiertas().catch(() => {}), 2000);
               return;
             }
-            // Descargar solo las que cambiaron
-            const _chSnaps = await Promise.all(_changed.map(c => firebase.database().ref('db/' + c).once('value')));
+            // [_ver_ids] Descarga selectiva por registro
+            const _verIdsLocal = (() => { try { return JSON.parse(localStorage.getItem('gp__ver_ids')); } catch(e) { return {}; } })();
             _rAll = {};
-            _changed.forEach((c, i) => { const v = _chSnaps[i].val(); if (v) _rAll[c] = v; });
+            for (const c of _changed) {
+              if (FS_ARRAY_COLS.includes(c)) {
+                // Array cols (sin estructura por ID): descarga completa
+                const _s = await firebase.database().ref('db/' + c).once('value');
+                const _v = _s.val(); if (_v) _rAll[c] = _v;
+                continue;
+              }
+              const _vIdsSnap = await firebase.database().ref('db/_ver_ids/' + c).once('value');
+              const _vIds = _vIdsSnap.val();
+              if (!_vIds || typeof _vIds !== 'object') {
+                // Sin índice _ver_ids aún: descarga completa como fallback
+                const _s = await firebase.database().ref('db/' + c).once('value');
+                const _v = _s.val(); if (_v) _rAll[c] = _v;
+                continue;
+              }
+              const _localIds = (_verIdsLocal[c] || {});
+              const _toFetch = [], _toDelete = [];
+              Object.entries(_vIds).forEach(([id, ts]) => {
+                if (ts === -1) _toDelete.push(id);
+                else if ((ts || 0) > (_localIds[id] || 0)) _toFetch.push(id);
+              });
+              if (!_toFetch.length && !_toDelete.length) continue; // ya sincronizado
+              const _colData = {};
+              (db[c] || []).forEach(it => { if (it && it.id != null) _colData[String(it.id)] = it; });
+              if (_toFetch.length) {
+                const _recSnaps = await Promise.all(_toFetch.map(id => firebase.database().ref('db/' + c + '/' + id).once('value')));
+                _recSnaps.forEach(s => { const v = s.val(); if (v && v.id != null) _colData[String(v.id)] = v; });
+              }
+              _toDelete.forEach(id => { delete _colData[id]; });
+              if (Object.keys(_colData).length) _rAll[c] = _colData;
+              _verIdsLocal[c] = Object.assign({}, _localIds);
+              Object.entries(_vIds).forEach(([id, ts]) => {
+                if (ts !== -1) _verIdsLocal[c][id] = ts; else delete _verIdsLocal[c][id];
+              });
+            }
+            try { localStorage.setItem('gp__ver_ids', JSON.stringify(_verIdsLocal)); } catch(e) {}
+            if (!Object.keys(_rAll).length) {
+              // No hubo cambios reales según _ver_ids: fallback a descarga completa
+              const _chSnaps = await Promise.all(_changed.map(c => firebase.database().ref('db/' + c).once('value')));
+              _changed.forEach((c, i) => { const v = _chSnaps[i].val(); if (v) _rAll[c] = v; });
+            }
             _verUsada = true;
           } else {
             // Sin versión (primera vez o localStorage borrado): descarga completa
@@ -2414,6 +2477,15 @@ async function loadFromFirebase() {
           });
           if (_rChecador ? _rCols.length >= 1 : (_verUsada ? _rCols.length >= 1 : _rCols.length >= 10)) {
             await _procesarColecciones(_rCols, _rData);
+            // [_ver_ids] Seed snapshot inicial — base para diff en _rtdbWriteCollection
+            window._rtdbPrevData = window._rtdbPrevData || {};
+            _rCols.forEach(c => {
+              if (!FS_ARRAY_COLS.includes(c)) {
+                const _snap = {};
+                (db[c] || []).forEach(it => { if (it && it.id != null) _snap[String(it.id)] = JSON.stringify(it); });
+                window._rtdbPrevData[c] = _snap;
+              }
+            });
             // Guardar version hash local tras carga exitosa
             if (!_rChecador) {
               if (_verRemota) {
@@ -5830,7 +5902,7 @@ window['_corregirStockVenta'] = _corregirStockVenta;
 // Suma unidades de un producto comprometidas en pedidos activos (no pagados, nueva lógica)
 function _apartadosProd(productoId) {
   return (db.ventas||[])
-    .filter(v => v._nuevaLogicaProd && v.estado !== 'Cancelada' && v.saldo > 0)
+    .filter(v => v._nuevaLogicaProd && v.estado !== 'Cancelada' && v.estado !== 'Entregado')
     .reduce((sum, vt) => sum + (vt.items||[])
       .filter(it => it._tipo === 'productos' && String(it._itemId) === String(productoId))
       .reduce((s, it) => s + (it.cantidad||1), 0), 0);
@@ -6255,7 +6327,6 @@ function _cambiarEstadoVtInline(id, nuevoEstado) {
         vt.anticipo = vt.total || vt.anticipo;
         (db.consignacion||[]).filter(c => String(c.ventaId) === String(vt.id))
           .forEach(c => { c.estado = 'Vendido'; });
-        if (vt._nuevaLogicaProd) { _descontarProdVenta(vt.items); vt._nuevaLogicaProd = false; }
         saveDb(['ventas','consignacion','productos']);
         showToast(`✅ ${vt.folioPedido||('#'+vt.id)} → ${nuevoEstado}`);
         renderVentas();
@@ -6309,7 +6380,6 @@ function _cambiarEstadoVtInline(id, nuevoEstado) {
   }
   (db.consignacion||[]).filter(c => String(c.ventaId) === String(vt.id))
     .forEach(c => { c.estado = (nuevoEstado === 'Pagada' || nuevoEstado === 'Entregado') ? 'Vendido' : 'Apartado'; });
-  if (nuevoEstado === 'Pagada' && vt._nuevaLogicaProd) { _descontarProdVenta(vt.items); vt._nuevaLogicaProd = false; }
   // Auto-registrar en cobranza si el cliente tiene crédito pre-autorizado
   const _colsSave = ['ventas','consignacion','productos'];
   if (nuevoEstado === 'Entregado' && vtCreditoAutorizado(vt) && !vt.cobranzaId) {
@@ -7829,7 +7899,6 @@ function guardarEditPedido(id) {
   // Recuperar flag de nueva lógica si el pedido tiene productos con saldo pendiente (fix pedidos viejos)
   if (!vt._nuevaLogicaProd && vt.saldo > 0 && (vt.items||[]).some(i => i._tipo === 'productos')) vt._nuevaLogicaProd = true;
   // Descontar productos si se llega a saldo cero con nueva lógica
-  if (vt._nuevaLogicaProd && vt.saldo === 0) { _descontarProdVenta(vt.items); vt._nuevaLogicaProd = false; }
   if (ventaItems.length && _totalFinal > 0) vt.pendienteCotizar = undefined;
   // Sincronizar total y numFactura en cobranza si el pedido está vinculado
   if (vt.cobranzaId) {
@@ -9945,7 +10014,6 @@ function registrarPago(id, folio) {
         if (vt.estado !== 'Entregado') vt.estado = 'Pagada';
         const _ci = (db.consignacion||[]).find(c => String(c.ventaId) === String(vt.id));
         if (_ci) _ci.estado = 'Vendido';
-        if (vt._nuevaLogicaProd) { _descontarProdVenta(vt.items); vt._nuevaLogicaProd = false; }
       }
       // Sincronizar con db.ventas por si _verVentaRef es una referencia desactualizada
       // (ocurre cuando el listener de Firestore reemplazó el objeto mientras el modal estaba abierto)
@@ -23494,7 +23562,7 @@ function renderAgenda() {
     }
     // ── Calendar array ──────────────────────────────────────────────────────
     const _calAll = [];
-    _mySeg.forEach(c => { const _sr=_getSegRec(c); const _snz=_sr.snoozeHasta&&_sr.snoozeHasta>Date.now(); let _f=_sr.fecha||'',_h=_sr.hora||''; if(_snz){const _d=new Date(_sr.snoozeHasta);_f=_d.getFullYear()+'-'+String(_d.getMonth()+1).padStart(2,'0')+'-'+String(_d.getDate()).padStart(2,'0');_h=String(_d.getHours()).padStart(2,'0')+':'+String(_d.getMinutes()).padStart(2,'0');} _calAll.push({tipo:'seg',esV:segsV.includes(c),id:c.id,nombre:c.cliente||(c.ctEmpresa||''),fecha:_f,hora:_h,nota:_sr.nota||'',snooze:!!_snz}); });
+    _mySeg.forEach(c => { const _snz=c.recSnoozeHasta&&c.recSnoozeHasta>Date.now(); let _f=c.recFecha||'',_h=c.recHora||''; if(_snz){const _d=new Date(c.recSnoozeHasta);_f=_d.getFullYear()+'-'+String(_d.getMonth()+1).padStart(2,'0')+'-'+String(_d.getDate()).padStart(2,'0');_h=String(_d.getHours()).padStart(2,'0')+':'+String(_d.getMinutes()).padStart(2,'0');} _calAll.push({tipo:'seg',esV:segsV.includes(c),id:c.id,nombre:c.cliente||(c.ctEmpresa||''),fecha:_f,hora:_h,nota:c.recNota||'',snooze:!!_snz}); });
     _myPers.filter(p=>!p.completado).forEach(p => { const _snz=p.snoozeHasta&&p.snoozeHasta>Date.now(); let _f=p.fecha||'',_h=p.hora||''; if(_snz){const _d=new Date(p.snoozeHasta);_f=_d.getFullYear()+'-'+String(_d.getMonth()+1).padStart(2,'0')+'-'+String(_d.getDate()).padStart(2,'0');_h=String(_d.getHours()).padStart(2,'0')+':'+String(_d.getMinutes()).padStart(2,'0');} _calAll.push({tipo:'pers',esV:persV.includes(p),id:p.id,nombre:p.titulo||'',fecha:_f,hora:_h,nota:p.descripcion||'',snooze:!!_snz}); });
     window._calAll = _calAll;
     // ── Row builders ────────────────────────────────────────────────────────
