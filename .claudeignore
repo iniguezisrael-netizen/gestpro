@@ -1,0 +1,105 @@
+# .claudeignore — archivos que Claude no necesita consultar para desarrollo
+
+# Dependencias
+node_modules/
+functions/node_modules/
+
+# Firebase internos
+.firebase/
+.firebaserc
+
+# Backups de código (solo consultar si hay rollback explícito)
+backups/
+backups_codigo/
+backup_codigo_*/
+RESTORE_*/
+backup-data-docs/
+
+# Scripts de fix y diagnóstico de un solo uso
+fix-*.js
+diagnostico-*.js
+restaurar-*.js
+recuperar-*.js
+corregir-*.js
+buscar-*.js
+check-*.js
+contar-*.js
+limpiar-*.js
+leer-*.js
+medir-*.js
+listar-*.js
+sync-*.js
+migrar-*.js
+borrar-*.js
+cerrar-*.js
+patch_*.py
+gs_*.py
+
+# Outputs de scripts y logs
+deploy*-result.txt
+deploy-output*.txt
+*-output.txt
+*.log
+debug-*.log
+run-backup-output.txt
+restaurar-output.log
+verificar-output.log
+edge-*.txt
+
+# Archivos VBS de deploy automático (solo Windows)
+run_deploy*.vbs
+
+# Backups de index.html (usar git para historial)
+public/index.html.bak*
+public/index.html.backup*
+public/index.html.lazy*
+public/index.html.restore*
+public/index_checkpoint*
+public/index-1.html
+public/fix*.js
+public/extracted.js
+public/patch.html
+public/test_write.tmp
+public/_headers_checkpoint*
+
+# Backups de firebase.json y reglas
+firebase.json.backup*
+firebase.json.bak*
+firestore.rules.bak*
+firestore.indexes.json.bak*
+firestore_checkpoint*
+
+# JSONs de snapshots y versiones
+versiones-*.json
+consignacion-*.json
+consig-baja-*.json
+gestpro-backup-*.json
+backup-*.json
+restaurar-completo-*.json
+storage-resultado.json
+tamanos-resultado.json
+verificacion-resultado.json
+
+# PDFs de cotizaciones
+*.pdf
+
+# Tokens y credenciales
+token.txt
+ziA588s6
+check-creds.bat
+
+# Scripts de test de seguridad
+test-seguridad*.ps1
+test-seguridad*.bat
+
+# Cloudflare / Wrangler
+.wrangler/
+public/_worker.js
+
+# Archivos temporales
+*.tmp
+.fuse_hidden*
+deploy.zip
+
+# Carpeta de outputs de Claude
+Claude outputs/

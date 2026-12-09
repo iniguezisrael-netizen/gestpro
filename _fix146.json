@@ -1,0 +1,11 @@
+{
+  "archivado": true,
+  "estado": "Pagado",
+  "abonos": {
+    "1": {
+      "monto": 38240,
+      "fecha": "2026-11-11",
+      "nota": "Pago en efectivo (restaurado)"
+    }
+  }
+}

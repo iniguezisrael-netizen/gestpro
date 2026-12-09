@@ -1,0 +1,34 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "_meta": {
+      ".read": "auth != null",
+      "tombstones": {
+        ".write": "auth != null"
+      }
+    },
+    "db": {
+      ".read": "auth != null",
+      "$collection": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "facturas": {
+        ".indexOn": [
+          "fecha"
+        ]
+      }
+    },
+    "autorizaciones": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "recDescartados": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}

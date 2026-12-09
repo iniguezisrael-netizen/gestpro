@@ -1,0 +1,12 @@
+PUNTO DE RESTAURACION 2026-12-02_16-39 (hora de Mexico)
+Estado: app con foto de checada subida a R2, sw.js campers-v356, manifest.json original (icono GIF externo).
+Commit en GitHub con este estado: 2897aa6 (rama main).
+
+Para restaurar estos archivos (PowerShell):
+  cd C:\Users\israe\Downloads\firebase-deploy
+  Copy-Item "RESTORE_2026-12-02_16-39\public\index.html" "public\index.html" -Force
+  Copy-Item "RESTORE_2026-12-02_16-39\public\sw.js" "public\sw.js" -Force
+  Copy-Item "RESTORE_2026-12-02_16-39\public\manifest.json" "public\manifest.json" -Force
+  firebase deploy --only hosting
+
+Si se agregaron public\icon-192.png e icon-512.png despues, pueden quedarse o borrarse sin afectar la app.
