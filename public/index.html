@@ -16640,9 +16640,9 @@ function renderCobranza() {
             const cl=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();return fn===nombre||c.nombre===nombre;})||{};
             const cobActivo=[...(db.cobranza||[])].reverse().find(c=>c.cliente===nombre&&!c.archivado)||null;
             const vtActivo=cobActivo?(db.ventas||[]).find(vt=>String(vt.id)===String(cobActivo.ventaId))||null:null;
-            const encargado=cobActivo?.encargado||vtActivo?.creditoEncargado||cl.encargadoPago||'';
-            const tel=cobActivo?.tel||vtActivo?.creditoTel||cl.tel||'';
-            const correo=cobActivo?.correo||vtActivo?.creditoCorreo||cl.correo||'';
+            const encargado=cobActivo?.encargado||vtActivo?.creditoEncargado||cl.creditoEncargado||cl.encargadoPago||'';
+            const tel=cobActivo?.tel||vtActivo?.creditoTel||cl.creditoTel||cl.tel||'';
+            const correo=cobActivo?.correo||vtActivo?.creditoCorreo||cl.creditoCorreo||cl.correo||'';
             const editando=window._cobEditando===nombre;
             const nid=_cobNombreId(nombre);
             const emp=(vtActivo?.ctEmpresa&&vtActivo.ctEmpresa!=='No aplica'?vtActivo.ctEmpresa:'')||(cl.empresa&&cl.empresa!=='No aplica'?cl.empresa:'')||'';
@@ -16730,6 +16730,8 @@ function _cobGuardarCredito(nombre) {
     vtActivo.creditoEncargado = encargado; vtActivo.creditoTel = tel; vtActivo.creditoCorreo = correo;
     saveDb(['ventas']);
   }
+  const clRec=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();return fn===nombre||c.nombre===nombre;});
+  if(clRec){clRec.creditoEncargado=encargado;clRec.creditoTel=tel;clRec.creditoCorreo=correo;saveDb(['clientes']);}
   window._cobEditando = null;
   renderCobranza();
   _toast('Datos de crédito actualizados');
