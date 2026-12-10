@@ -16645,7 +16645,7 @@ function renderCobranza() {
           const credLista=(db.clientesCredito||[]).filter(n=>!q||n.toLowerCase().includes(q));
           if(!credLista.length) return '<tr><td colspan="5" class="td-empty">Sin clientes con crédito autorizado.</td></tr>';
           return credLista.map(nombre=>{
-            const cl=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();const nl=(nombre||'').toLowerCase();return fn.toLowerCase()===nl||c.nombre?.toLowerCase()===nl;})||{};
+            const cl=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();const nl=(nombre||'').toLowerCase();return fn.toLowerCase()===nl||c.nombre?.toLowerCase()===nl||c.empresa?.toLowerCase()===nl;})||{};
             const cobActivo=[...(db.cobranza||[])].reverse().find(c=>c.cliente?.toLowerCase()===(nombre||'').toLowerCase()&&!c.archivado)||null;
             const vtActivo=cobActivo?(db.ventas||[]).find(vt=>String(vt.id)===String(cobActivo.ventaId))||null:null;
             const encargado=cl.creditoEncargado||cobActivo?.encargado||vtActivo?.creditoEncargado||cl.encargadoPago||'';
@@ -16738,7 +16738,7 @@ function _cobGuardarCredito(nombre) {
     vtActivo.creditoEncargado = encargado; vtActivo.creditoTel = tel; vtActivo.creditoCorreo = correo;
     saveDb(['ventas']);
   }
-  const clRec=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();const nl=(nombre||'').toLowerCase();return fn.toLowerCase()===nl||c.nombre?.toLowerCase()===nl;});
+  const clRec=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();const nl=(nombre||'').toLowerCase();return fn.toLowerCase()===nl||c.nombre?.toLowerCase()===nl||c.empresa?.toLowerCase()===nl;});
   if(clRec){clRec.creditoEncargado=encargado;clRec.creditoTel=tel;clRec.creditoCorreo=correo;saveDb(['clientes']);}
   window._cobEditando = null;
   renderCobranza();
@@ -16757,7 +16757,7 @@ function openCobranzaDetalle(id) {
   const saldo = cobranzaSaldo(c);
   const credAutorizado = clienteCreditoAutorizado(c.cliente);
   const canManage = can(['admin']);
-  const clMod=(db.clientes||[]).find(x=>{const fn=(x.nombre+(x.apellido?' '+x.apellido:'')).trim();return fn===c.cliente||x.nombre===c.cliente;});
+  const clMod=(db.clientes||[]).find(x=>{const fn=(x.nombre+(x.apellido?' '+x.apellido:'')).trim();const nl2=(c.cliente||'').toLowerCase();return fn.toLowerCase()===nl2||x.nombre?.toLowerCase()===nl2||x.empresa?.toLowerCase()===nl2;});
   const encMod=clMod?.creditoEncargado||c.encargado||'';
   const telMod=clMod?.creditoTel||c.tel||'';
   showModal(esc(c.cliente), `
