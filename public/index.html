@@ -16621,7 +16621,8 @@ function renderCobranza() {
         </div>
       </div>
       ${_cobVistaCreditos ? `
-      <div style="margin-top:4px"><div class="table-wrap">
+      <div style="padding:8px 12px;border-bottom:1px solid var(--border)"><input type="text" class="form-control" placeholder="🔍 Buscar cliente..." value="${esc(window._cobCredBusqueda||'')}" oninput="window._cobCredBusqueda=this.value;renderCobranza()" style="width:100%"></div>
+      <div style="margin-top:4px"><div class="table-wrap" style="max-height:400px;overflow-y:auto">
       <table id="tbl-cob-cred" style="border-collapse:collapse;width:100%">
         <thead><tr>
           <th style="padding:8px 10px;border-bottom:2px solid #22c55e;text-align:left">Cliente</th>
@@ -16632,7 +16633,8 @@ function renderCobranza() {
         </tr></thead>
         <tbody>
         ${(()=>{
-          const credLista=db.clientesCredito||[];
+          const q=(window._cobCredBusqueda||'').toLowerCase();
+          const credLista=(db.clientesCredito||[]).filter(n=>!q||n.toLowerCase().includes(q));
           if(!credLista.length) return '<tr><td colspan="5" class="td-empty">Sin clientes con crédito autorizado.</td></tr>';
           return credLista.map(nombre=>{
             const cl=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();return fn===nombre||c.nombre===nombre;})||{};
