@@ -88,6 +88,8 @@
   .btn-icon { padding: 0; width: 36px; justify-content: center; }
   .btn-sm { padding: 0 11px; height: 30px; font-size: 0.8rem; }
   .btn-sm.btn-icon { width: 30px; }
+  .btn-toggle-on  { font-size:0.9rem !important; padding:6px 14px !important; font-weight:700 !important; }
+  .btn-toggle-off { font-size:0.68rem !important; padding:2px 7px !important; }
   .btn-full { width: 100%; justify-content: center; }
   /* Spinner dentro de botón al guardar */
   .btn-loading::before {
@@ -16620,12 +16622,12 @@ function renderCobranza() {
       <div class="card-header">
         <span class="card-title">${_cobVistaCreditos ? '🔓 Clientes con crédito autorizado' : _cobArchivo ? '📁 Cobranza Archivada' : '💵 Crédito y Cobranza a Clientes'}</span>
         <div style="display:flex;gap:8px;align-items:center">
-          ${canManage && !_cobArchivo ? `<button class="btn btn-primary btn-sm" onclick="openCobranzaModal()">+ Nuevo Registro</button>` : ''}
-          ${!_cobArchivo ? `<button class="btn btn-outline btn-sm" style="${_cobVistaCreditos?'background:#dcfce7;border-color:#22c55e;color:#15803d;font-weight:700':'background:#f0fdf4;border-color:#86efac;color:#15803d'}" onclick="window._cobVistaCreditos=!window._cobVistaCreditos;window._cobEditando=null;renderCobranza()">🔓 Créditos</button>` : ''}
-          ${canManage ? `<button class="btn btn-outline btn-sm" onclick="window._cobMostrarArchivados=!window._cobMostrarArchivados;renderCobranza()" style="${_cobArchivo?'background:#f1f5f9;font-weight:600':''}">${_cobArchivo ? '← Activos' : '📁 Archivados'}</button>` : ''}
+          ${canManage && !_cobArchivo ? `<button class="btn btn-sm btn-toggle-off" style="background:#dbeafe;border-color:#93c5fd;color:#1d4ed8" onclick="openCobranzaModal()">+ Nuevo Registro</button>` : ''}
+          ${!_cobArchivo ? `<button class="btn btn-sm ${_cobVistaCreditos?'btn-toggle-on':'btn-toggle-off'}" style="${_cobVistaCreditos?'background:#16a34a;border-color:#16a34a;color:white;box-shadow:0 2px 8px rgba(22,163,74,0.35)':'background:#f0fdf4;border-color:#86efac;color:#15803d'}" onclick="window._cobVistaCreditos=!window._cobVistaCreditos;window._cobEditando=null;renderCobranza()">🔓 Créditos</button>` : ''}
+          ${canManage ? `<button class="btn btn-sm ${_cobArchivo?'btn-toggle-on':'btn-toggle-off'}" onclick="window._cobMostrarArchivados=!window._cobMostrarArchivados;renderCobranza()" style="${_cobArchivo?'background:#475569;border-color:#475569;color:white;box-shadow:0 2px 8px rgba(71,85,105,0.3)':'background:transparent;border:1.5px solid #2563eb;color:#2563eb'}">${_cobArchivo ? '← Activos' : '📁 Archivados'}</button>` : ''}
           ${canManage && _cobArchivo ? `<button onclick="_eliminarCobranzaArchivadasSeleccionadas()"
             style="display:flex;align-items:center;gap:6px;padding:5px 10px;font-size:0.82rem;font-weight:600;border:none;border-radius:7px;cursor:pointer;background:#fee2e2;color:#b91c1c;border:1px solid #fecaca">🗑️ Eliminar sel.</button>` : ''}
-          ${canManage && !_cobArchivo ? `<button onclick="archivarCobranzaSeleccionadas()" style="display:flex;align-items:center;gap:6px;padding:5px 10px;font-size:0.82rem;font-weight:600;border:none;border-radius:7px;cursor:pointer;background:#fef9c3;color:#92400e;border:1px solid #fde68a">📁 Archivar sel.</button>` : ''}
+          ${canManage && !_cobArchivo ? `<button class="btn btn-sm btn-toggle-off" onclick="archivarCobranzaSeleccionadas()" style="background:#fef9c3;color:#92400e;border:1.5px solid #fde68a">📁 Archivar sel.</button>` : ''}
         </div>
       </div>
       ${_cobVistaCreditos ? `
@@ -16760,6 +16762,7 @@ function openCobranzaDetalle(id) {
   const clMod=(db.clientes||[]).find(x=>{const fn=(x.nombre+(x.apellido?' '+x.apellido:'')).trim();const nl2=(c.cliente||'').toLowerCase();return fn.toLowerCase()===nl2||x.nombre?.toLowerCase()===nl2||x.empresa?.toLowerCase()===nl2;});
   const encMod=clMod?.creditoEncargado||c.encargado||'';
   const telMod=clMod?.creditoTel||c.tel||'';
+  const correoMod=clMod?.creditoCorreo||c.correo||'';
   showModal(esc(c.cliente), `
     <div style="background:#f8fafc;border-radius:8px;padding:12px;margin-bottom:14px;font-size:0.88rem;line-height:1.7">
       <div><strong>Pedido/Factura:</strong> ${c.ventaId ? `<button onclick="closeModal();setTimeout(()=>verVenta(${c.ventaId}),150)" style="background:none;border:none;color:var(--primary);font-weight:700;cursor:pointer;padding:0;text-decoration:underline;font-size:inherit">${esc(c.pedido||'-')}</button>` : esc(c.pedido||'-')}</div>
@@ -16769,6 +16772,7 @@ function openCobranzaDetalle(id) {
       ${_fechaLimiteCobranza(c) ? `<div><strong>Fecha límite de pago:</strong> ${fechaLarga(_fechaLimiteCobranza(c))}</div>` : ''}
       ${encMod ? `<div><strong>Encargado de pagos:</strong> ${esc(encMod)}</div>` : ''}
       ${telMod ? `<div><strong>Tel. celular:</strong> ${esc(telMod)}</div>` : ''}
+      ${correoMod ? `<div><strong>Correo:</strong> ${esc(correoMod)}</div>` : ''}
       ${c.recFecha ? `<div><strong>Recordatorio:</strong> ${fechaLarga(c.recFecha)}${c.recNota?' — '+esc(c.recNota):''}${c.recHecho?' ✓':''}</div>` : ''}
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px">
@@ -24745,7 +24749,7 @@ function renderCompras() {
       </div>
       <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;padding:0 16px">
         ${['activas','recibidas','todas'].map(f => `
-          <button class="btn btn-sm" style="background:${filtro===f?'var(--primary)':'#e2e8f0'};color:${filtro===f?'white':'#475569'}"
+          <button class="btn btn-sm ${filtro===f?'btn-toggle-on':'btn-toggle-off'}" style="${filtro===f?'background:var(--primary);color:white':'background:#e2e8f0;color:#475569'}"
             onclick="window._comprasFiltro='${f}';renderCompras()">
             ${{activas:'📋 Activas',recibidas:'✅ Recibidas',todas:'📦 Todas'}[f]}
           </button>`).join('')}
