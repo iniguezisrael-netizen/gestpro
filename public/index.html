@@ -6398,10 +6398,13 @@ function _cambiarEstadoVtInline(id, nuevoEstado) {
     db.cobranza = db.cobranza || [];
     db.cobranza.push({
       id: _cobId, cliente: vt.cliente,
-      encargado: vt.usuario || session.nombre, tel: '',
+      encargado: vt.creditoEncargado || vt.usuario || session.nombre,
+      tel: vt.creditoTel || '',
+      ...(vt.creditoCorreo ? { correo: vt.creditoCorreo } : {}),
       pedido: vt.folioPedido || ('PED-' + String(vt.id).padStart(5,'0')),
       folioPedido: vt.folioPedido || '', ventaId: vt.id,
       fecha: today(), total: vt.total, credito: _creditoDias,
+      ...(vt.creditoUnicaOcasion ? { unicaOcasion: true } : {}),
       estado: 'Pendiente', recFecha: '', recNota: '', recHecho: false,
       abonos: _yaPagado > 0 ? [{ monto: _yaPagado, fecha: today(), nota: 'Anticipo del pedido (previo a cobranza)' }] : [],
       usuario: session.nombre
@@ -9221,6 +9224,10 @@ function otorgarCredito(id) {
         </div>
       </div>
       <div class="form-group" style="margin-bottom:8px">
+        <label>Correo electrónico</label>
+        <input id="oc-correo" type="email" placeholder="pagos@empresa.com" />
+      </div>
+      <div class="form-group" style="margin-bottom:8px">
         <label>Número de pedido o factura</label>
         <input id="oc-pedido" value="${esc(folio)}" placeholder="Ej. F-1024 / PED-203" />
       </div>
@@ -9621,6 +9628,7 @@ function _ocElegirRemoto(id) {
   if (!vt) return;
   const enc = document.getElementById('oc-encargado')?.value.trim() || '';
   const tel = document.getElementById('oc-tel')?.value.trim() || '';
+  const correo = document.getElementById('oc-correo')?.value.trim() || '';
   const cred = document.getElementById('oc-credito')?.value.trim() || '';
   const dias = parseInt(document.getElementById('oc-dias')?.value || '', 10) || null;
   const unica = document.getElementById('oc-unica')?.checked || false;
@@ -9632,8 +9640,8 @@ function _ocElegirRemoto(id) {
     nota: vt.folioPedido || ('#' + vt.id),
     cliente: nombre,
     saldo: saldo
-  }, () => _aplicarCredito(id, { encargado: enc, tel, credito: cred, dias, unicaOcasion: unica, pedido }),
-  { ventaId: id, encargado: enc, tel, credito: cred, dias, unicaOcasion: unica, pedido });
+  }, () => _aplicarCredito(id, { encargado: enc, tel, correo, credito: cred, dias, unicaOcasion: unica, pedido }),
+  { ventaId: id, encargado: enc, tel, correo, credito: cred, dias, unicaOcasion: unica, pedido });
 }
 window['_ocElegirRemoto'] = _ocElegirRemoto;
 
@@ -9860,7 +9868,12 @@ function _aplicarCredito(id, _datos) {
   const unicaOcasion = (_datos && _datos.unicaOcasion != null) ? _datos.unicaOcasion : (document.getElementById('oc-unica')?.checked || false);
   const encargado = (_datos && _datos.encargado != null) ? _datos.encargado : (document.getElementById('oc-encargado')?.value.trim() || '');
   const tel = (_datos && _datos.tel != null) ? _datos.tel : (document.getElementById('oc-tel')?.value.trim() || '');
+  const correo = (_datos && _datos.correo != null) ? _datos.correo : (document.getElementById('oc-correo')?.value.trim() || '');
   const pedido = (_datos && _datos.pedido != null) ? _datos.pedido : (document.getElementById('oc-pedido')?.value.trim() || folioDefault);
+
+  if (encargado) vt.creditoEncargado = encargado;
+  if (tel) vt.creditoTel = tel;
+  if (correo) vt.creditoCorreo = correo;
 
   if (unicaOcasion) {
     vt.creditoUnicaOcasion = true;
@@ -16765,6 +16778,9 @@ function openCobranzaModal(id) {
         <input id="cob-tel" value="${esc(c?c.tel||'':'')}" placeholder="378-100-0000" />
       </div>
     </div>
+    <div class="form-group"><label>Correo electrónico</label>
+      <input id="cob-correo" type="email" value="${esc(c?c.correo||'':'')}" placeholder="pagos@empresa.com" />
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div class="form-group"><label>Número de Pedido o Factura</label>
         <input id="cob-pedido" value="${esc(c?c.pedido||'':'')}" placeholder="Ej. F-1024 / PED-203" />
@@ -16777,7 +16793,8 @@ function openCobranzaModal(id) {
         ${c?`<p style="font-size:0.75rem;color:#94a3b8;margin-top:4px">Ya abonado: $${fmt(cobranzaAbonado(c))} · Saldo: $${fmt(cobranzaSaldo(c))}</p>`:''}
       </div>
       <div class="form-group"><label>Tiempo del Crédito</label>
-        <input id="cob-credito" value="${esc(c?c.credito||'':'')}" placeholder="Ej. 30 días, contado, 2 quincenas..." />
+        <input id="cob-credito" value="${esc(c?c.credito||'':'')}" placeholder="Ej. 30 días, contado, 2 quincenas..." ${session.rol!=='admin'?'readonly style="background:var(--bg-muted,#f1f5f9);color:#94a3b8;cursor:not-allowed"':''} />
+        ${session.rol!=='admin'?'<p style="font-size:0.72rem;color:#94a3b8;margin-top:3px">Solo el administrador puede cambiar el tiempo de crédito</p>':''}
       </div>
     </div>
     <div class="form-group"><label>Estado de Cobro</label>
@@ -16811,6 +16828,7 @@ function saveCobranza(id) {
     cliente,
     encargado: v('cob-encargado'),
     tel: v('cob-tel'),
+    correo: v('cob-correo') || '',
     pedido: v('cob-pedido'),
     fecha,
     total: +v('cob-total') || 0,
