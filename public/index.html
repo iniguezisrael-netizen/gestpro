@@ -16577,7 +16577,7 @@ function delRep(id) {
 
 // ===================== COBRANZA =====================
 function cobranzaAbonado(c) {
-  return (c.abonos||[]).reduce((s,a)=>s+a.monto,0);
+  return (c.abonos||[]).reduce((s,a)=>s+(a && a.monto ? a.monto : 0),0);
 }
 function cobranzaSaldo(c) {
   return round2((c.total||0) - cobranzaAbonado(c));
