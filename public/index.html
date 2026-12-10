@@ -24309,6 +24309,7 @@ async function descartarPersonalRec(id) {
   db.recordatoriosPersonales = updated;
   try { save('gp_recordatoriosPersonales', updated); } catch(e) {}
   try { await fsWriteCollection('recordatoriosPersonales', updated); } catch(e) {}
+  try { if (rtdb) await rtdb.ref('db/recordatoriosPersonales/' + id).update({atendido: true}); } catch(e) {}
   if (window._recViewingId === 'pers_' + id) window._recViewingId = null;
   if (window._recAbrirPersId === id) window._recAbrirPersId = null;
   const _el = document.querySelector('[data-pers-id="'+id+'"]');
