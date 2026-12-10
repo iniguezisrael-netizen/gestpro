@@ -10050,6 +10050,13 @@ function registrarPago(id, folio) {
           _cob.abonos = _cob.abonos || [];
           _cob.abonos.push({ monto, fecha, hora, usuario: session.nombre, rol: session.rol, formaPago });
           if (cobranzaSaldo(_cob) <= 0.01) _cob.estado = 'Pagado';
+          // Write dirigido a RTDB (mismo patrón que registrarAbonoCobranza): no depender solo de
+          // _rtdbWriteCollection (colección completa) para que el abono llegue al servidor.
+          if (RTDB_DUAL_WRITE && rtdb) {
+            if (!window._ownWriteUntilByCol) window._ownWriteUntilByCol = {};
+            window._ownWriteUntilByCol['cobranza'] = Date.now() + 10000;
+            rtdb.ref('db/cobranza/' + String(_cob.id)).set(_cob).catch(() => {});
+          }
           // NO pre-actualizar _serverSnapshot.cobranza aquí: mismo bug que ventas.
           // saveDb detectará la cobranza como dirty y la escribirá por batch.
           if (FIREBASE_ENABLED && firestore) {
