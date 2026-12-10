@@ -31,6 +31,7 @@
     --text-light: #64748b;
     --border: #e2e8f0;
     --sidebar-w: 220px;
+    --fs-xs:0.75rem; --fs-sm:0.875rem; --fs-base:1rem; --fs-lg:1.125rem; --fs-xl:1.25rem;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Inter', 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overscroll-behavior-y: contain; touch-action: pan-y pinch-zoom; }
@@ -245,6 +246,7 @@
   .table-wrap { overflow-x: auto; }
   .tbl-inv-sticky-wrap { max-height: calc(100vh - 190px); overflow-y: auto; }
   .tbl-inv-sticky thead th { position: sticky; top: 0; z-index: 30; background: var(--bg); box-shadow: 0 1px 0 var(--border); }
+  .table-wrap table thead th { position:sticky; top:0; z-index:2; background:var(--card); box-shadow:0 1px 0 var(--border); }
   table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
   th { background: var(--bg); padding: 10px 12px; text-align: left; font-weight: 600; color: var(--text-light); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
   td { padding: 10px 12px; border-top: 1px solid var(--border); color: var(--text); transition: background 0.12s; }
@@ -630,6 +632,7 @@
     box-shadow:0 0 0 3px rgba(37,99,235,0.14), 0 1px 4px rgba(37,99,235,0.1);
     transform:translateY(-1px);
   }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px rgba(37,99,235,0.12); }
 
   /* ── TOPBAR: sombra al hacer scroll ── */
   .topbar { transition:box-shadow 0.25s; }
