@@ -11960,7 +11960,12 @@ function czToggleTodoElDia() {
 }
 function fmtRecHora(h) {
   if (!h) return '';
-  return h === 'Todo el día' ? 'Todo el día' : h + 'h';
+  if (h === 'Todo el día') return 'Todo el día';
+  if (!h.includes(':')) return h;
+  const [hh, mm] = h.split(':');
+  const n = parseInt(hh, 10);
+  const hr = n === 0 ? 12 : n > 12 ? n - 12 : n;
+  return hr + ':' + mm + ' ' + (n < 12 ? 'a.m.' : 'p.m.');
 }
 
 function openCotizModal(id, templateId) {
@@ -16580,6 +16585,7 @@ function renderCobranza() {
     return;
   }
   const canManage = can(['admin']); // crear / editar registros
+  const canRevoke = can(['admin','secretaria','auxiliar']); // revocar crédito
 
   // Auto-heal: si saldo es 0 pero estado sigue "Pendiente", corregir a "Pagado"
   (db.cobranza||[]).forEach(c => {
@@ -16637,12 +16643,12 @@ function renderCobranza() {
           const credLista=(db.clientesCredito||[]).filter(n=>!q||n.toLowerCase().includes(q));
           if(!credLista.length) return '<tr><td colspan="5" class="td-empty">Sin clientes con crédito autorizado.</td></tr>';
           return credLista.map(nombre=>{
-            const cl=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();return fn===nombre||c.nombre===nombre;})||{};
-            const cobActivo=[...(db.cobranza||[])].reverse().find(c=>c.cliente===nombre&&!c.archivado)||null;
+            const cl=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();const nl=(nombre||'').toLowerCase();return fn.toLowerCase()===nl||c.nombre?.toLowerCase()===nl;})||{};
+            const cobActivo=[...(db.cobranza||[])].reverse().find(c=>c.cliente?.toLowerCase()===(nombre||'').toLowerCase()&&!c.archivado)||null;
             const vtActivo=cobActivo?(db.ventas||[]).find(vt=>String(vt.id)===String(cobActivo.ventaId))||null:null;
-            const encargado=cobActivo?.encargado||vtActivo?.creditoEncargado||cl.creditoEncargado||cl.encargadoPago||'';
-            const tel=cobActivo?.tel||vtActivo?.creditoTel||cl.creditoTel||cl.tel||'';
-            const correo=cobActivo?.correo||vtActivo?.creditoCorreo||cl.creditoCorreo||cl.correo||'';
+            const encargado=cl.creditoEncargado||cobActivo?.encargado||vtActivo?.creditoEncargado||cl.encargadoPago||'';
+            const tel=cl.creditoTel||cobActivo?.tel||vtActivo?.creditoTel||cl.tel||'';
+            const correo=cl.creditoCorreo||cobActivo?.correo||vtActivo?.creditoCorreo||cl.correo||'';
             const editando=window._cobEditando===nombre;
             const nid=_cobNombreId(nombre);
             const emp=(vtActivo?.ctEmpresa&&vtActivo.ctEmpresa!=='No aplica'?vtActivo.ctEmpresa:'')||(cl.empresa&&cl.empresa!=='No aplica'?cl.empresa:'')||'';
@@ -16655,14 +16661,14 @@ function renderCobranza() {
                  +'<td style="padding:6px 8px"><div style="display:flex;gap:4px;flex-wrap:wrap">'
                  +'<button class="btn btn-primary btn-sm" onclick="_cobGuardarCredito(\'' +nombre+ '\')">&#x1F4BE; Guardar</button>'
                  +'<button class="btn btn-outline btn-sm" onclick="_cobToggleEditar(null)">✕</button>'
-                 +(canManage?'<button class="btn btn-danger btn-sm" onclick="revocarCreditoClienteUI(\'' +nombre+ '\')">&#x1F6AB; Revocar</button>':'')
+                 +(canRevoke?'<button class="btn btn-danger btn-sm" onclick="revocarCreditoClienteUI(\'' +nombre+ '\')">&#x1F6AB; Revocar</button>':'')
                  +'</div></td>'
                 :'<td style="padding:8px 10px">'+(encargado?esc(encargado):'<span style="color:#94a3b8">—</span>')+'</td>'
                  +'<td style="padding:8px 10px">'+(tel?esc(tel):'<span style="color:#94a3b8">—</span>')+'</td>'
                  +'<td style="padding:8px 10px">'+(correo?esc(correo):'<span style="color:#94a3b8">—</span>')+'</td>'
                  +'<td style="padding:8px 10px"><div style="display:flex;gap:4px;flex-wrap:wrap">'
                  +'<button class="btn btn-outline btn-sm" onclick="_cobToggleEditar(\'' +nombre+ '\')">&#x270F;&#xFE0F; Editar</button>'
-                 +(canManage?'<button class="btn btn-danger btn-sm" onclick="revocarCreditoClienteUI(\'' +nombre+ '\')">&#x1F6AB; Revocar</button>':'')
+                 +(canRevoke?'<button class="btn btn-danger btn-sm" onclick="revocarCreditoClienteUI(\'' +nombre+ '\')">&#x1F6AB; Revocar</button>':'')
                  +'</div></td>'
               )+'</tr>';
           }).join('');
@@ -16720,7 +16726,7 @@ function _cobGuardarCredito(nombre) {
   const encargado = (document.getElementById('cred-enc-'+nid)||{}).value||'';
   const tel = (document.getElementById('cred-tel-'+nid)||{}).value||'';
   const correo = (document.getElementById('cred-cor-'+nid)||{}).value||'';
-  const cobActivo = [...(db.cobranza||[])].reverse().find(c=>c.cliente===nombre&&!c.archivado);
+  const cobActivo = [...(db.cobranza||[])].reverse().find(c=>c.cliente?.toLowerCase()===(nombre||'').toLowerCase()&&!c.archivado);
   if (cobActivo) {
     cobActivo.encargado = encargado; cobActivo.tel = tel; cobActivo.correo = correo;
     saveDb(['cobranza']);
@@ -16730,7 +16736,7 @@ function _cobGuardarCredito(nombre) {
     vtActivo.creditoEncargado = encargado; vtActivo.creditoTel = tel; vtActivo.creditoCorreo = correo;
     saveDb(['ventas']);
   }
-  const clRec=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();return fn===nombre||c.nombre===nombre;});
+  const clRec=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();const nl=(nombre||'').toLowerCase();return fn.toLowerCase()===nl||c.nombre?.toLowerCase()===nl;});
   if(clRec){clRec.creditoEncargado=encargado;clRec.creditoTel=tel;clRec.creditoCorreo=correo;saveDb(['clientes']);}
   window._cobEditando = null;
   renderCobranza();
@@ -16749,6 +16755,9 @@ function openCobranzaDetalle(id) {
   const saldo = cobranzaSaldo(c);
   const credAutorizado = clienteCreditoAutorizado(c.cliente);
   const canManage = can(['admin']);
+  const clMod=(db.clientes||[]).find(x=>{const fn=(x.nombre+(x.apellido?' '+x.apellido:'')).trim();return fn===c.cliente||x.nombre===c.cliente;});
+  const encMod=clMod?.creditoEncargado||c.encargado||'';
+  const telMod=clMod?.creditoTel||c.tel||'';
   showModal(esc(c.cliente), `
     <div style="background:#f8fafc;border-radius:8px;padding:12px;margin-bottom:14px;font-size:0.88rem;line-height:1.7">
       <div><strong>Pedido/Factura:</strong> ${c.ventaId ? `<button onclick="closeModal();setTimeout(()=>verVenta(${c.ventaId}),150)" style="background:none;border:none;color:var(--primary);font-weight:700;cursor:pointer;padding:0;text-decoration:underline;font-size:inherit">${esc(c.pedido||'-')}</button>` : esc(c.pedido||'-')}</div>
@@ -16756,8 +16765,8 @@ function openCobranzaDetalle(id) {
       <div><strong>Estado:</strong> ${c.estado||'Pendiente'}</div>
       ${c.credito ? `<div><strong>Tiempo de crédito:</strong> ${esc(c.credito)}</div>` : ''}
       ${_fechaLimiteCobranza(c) ? `<div><strong>Fecha límite de pago:</strong> ${fechaLarga(_fechaLimiteCobranza(c))}</div>` : ''}
-      ${c.encargado ? `<div><strong>Encargado de pagos:</strong> ${esc(c.encargado)}</div>` : ''}
-      ${c.tel ? `<div><strong>Tel. celular:</strong> ${esc(c.tel)}</div>` : ''}
+      ${encMod ? `<div><strong>Encargado de pagos:</strong> ${esc(encMod)}</div>` : ''}
+      ${telMod ? `<div><strong>Tel. celular:</strong> ${esc(telMod)}</div>` : ''}
       ${c.recFecha ? `<div><strong>Recordatorio:</strong> ${fechaLarga(c.recFecha)}${c.recNota?' — '+esc(c.recNota):''}${c.recHecho?' ✓':''}</div>` : ''}
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px">
@@ -23692,7 +23701,7 @@ function renderAgenda() {
     function _persRow(p, tipo) {
       if (!_matches([p.titulo,p.descripcion,p.usuarioNombre])) return '';
       const stripe = tipo==='v'?'#dc2626':tipo==='p'?'#7c3aed':'#64748b';
-      const meta = tipo==='v'?`⚠️ ${p.fecha===hoy?'<b style="color:#dc2626">Hoy</b>':fechaLarga(p.fecha)}${p.hora?' · '+p.hora:''}`:tipo==='p'?`📅 ${fechaLarga(p.fecha)}${p.hora?' · '+p.hora:''}`:`💤 ${_fmtSnz(p.snoozeHasta)}`;
+      const meta = tipo==='v'?`⚠️ ${p.fecha===hoy?'<b style="color:#dc2626">Hoy</b>':fechaLarga(p.fecha)}${p.hora?' · '+fmtRecHora(p.hora):''}`:tipo==='p'?`📅 ${fechaLarga(p.fecha)}${p.hora?' · '+fmtRecHora(p.hora):''}`:`💤 ${_fmtSnz(p.snoozeHasta)}`;
       return `<div class="rec-row"><div class="rec-stripe" style="background:${stripe}"></div><div class="rec-body"><div class="rec-title">${_hl(p.titulo,_q)}${tipo==='v'?'<span style="font-size:0.62rem;background:#ede9fe;color:#7c3aed;border-radius:4px;padding:0 5px;margin-left:5px;font-weight:500">personal</span>':''}${p.periodicidad?'<span style="font-size:0.62rem;background:#dcfce7;color:#166534;border-radius:4px;padding:0 5px;margin-left:4px;font-weight:500">🔁</span>':''}</div><div class="rec-meta">${meta}${esAdmin&&p.usuarioNombre?' · <span style="color:#94a3b8">'+esc(p.usuarioNombre)+'</span>':''}</div>${p.descripcion?`<div class="rec-nota">${_hl(p.descripcion,_q)}</div>`:''}${p.imagenes&&p.imagenes.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${p.imagenes.slice(0,4).map((url,i)=>`<img src="${url}" style="width:44px;height:44px;object-fit:cover;border-radius:5px;border:1px solid #e2e8f0;cursor:pointer" onclick="event.stopPropagation();_lbFotos=${JSON.stringify(p.imagenes)};_lbIdx=${i};showLightbox()" />`).join('')}${p.imagenes.length>4?`<span style="font-size:0.7rem;color:#94a3b8;line-height:44px">+${p.imagenes.length-4}</span>`:''}</div>`:''}</div><div class="rec-actions"><button class="btn btn-outline btn-sm" onclick="openPersonalRecModal('${p.id}')">✏️</button>${tipo==='v'?`<button onclick="_abrirModalPosponer('${p.id}','pers')" style="font-size:0.72rem;padding:3px 10px;background:#1d4ed8;color:white;border:none;border-radius:5px;cursor:pointer;font-weight:500">💤 Posponer</button><button onclick="marcarPersonalHecho('${p.id}')" style="background:#16a34a;color:white;border:none;border-radius:5px;padding:3px 8px;font-size:0.75rem;cursor:pointer">✓</button>`:''}</div></div>`;
     }
     // ── Collapsible group ───────────────────────────────────────────────────
@@ -23745,7 +23754,7 @@ function renderAgenda() {
       const rChip = r => {
         const bg = r.tipo==='seg'?(r.snooze?'#7c3aed':r.esV?'#dc2626':'#2563eb'):(r.snooze?'#64748b':r.esV?'#dc2626':'#7c3aed');
         const act = r.tipo==='seg'?'window._recAbrirCotizId='+r.id+';verCotiz('+r.id+')':"openPersonalRecModal('"+r.id+"')";
-        return '<div style="background:'+bg+';color:#fff;font-size:0.68rem;border-radius:4px;padding:2px 5px;margin:1px 0;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3" onclick="event.stopPropagation();'+act+'" title="'+esc(r.nombre+(r.hora?' · '+r.hora:''))+'">'+( r.hora?'<b>'+r.hora+'</b> ':'')+esc((r.nombre||'').slice(0,22))+'</div>';
+        return '<div style="background:'+bg+';color:#fff;font-size:0.68rem;border-radius:4px;padding:2px 5px;margin:1px 0;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3" onclick="event.stopPropagation();'+act+'" title="'+esc(r.nombre+(r.hora?' · '+fmtRecHora(r.hora):''))+'">'+( r.hora?'<b>'+fmtRecHora(r.hora)+'</b> ':'')+esc((r.nombre||'').slice(0,22))+'</div>';
       };
       const dCell = (ds,inner) => '<div style="border-left:'+brd+';padding:2px;cursor:pointer" onclick="openPersonalRecModal(null,\''+ds+'\')">'+inner+'</div>';
       const hdrRow = '<div style="display:grid;grid-template-columns:'+gc+';border-bottom:2px solid var(--border,#e2e8f0);background:var(--bg,#fff)"><div style="padding:4px"></div>'+
@@ -23789,7 +23798,7 @@ function renderAgenda() {
         const bg = r.tipo==='seg'?(r.snooze?'#7c3aed':r.esV?'#dc2626':'#2563eb'):(r.snooze?'#64748b':r.esV?'#dc2626':'#7c3aed');
         const lbl = r.tipo==='seg'?'seguimiento':'personal';
         const act = r.tipo==='seg'?`verCotiz(${r.id})`:`openPersonalRecModal('${r.id}')`;
-        return `<div style="display:flex;align-items:center;gap:10px;background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:10px 12px;cursor:pointer" onclick="${act}"><span style="background:${bg};color:#fff;font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:5px;white-space:nowrap;min-width:44px;text-align:center">${r.hora||'📅'}</span><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:0.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.nombre)}</div><div style="font-size:0.73rem;color:#64748b;margin-top:1px">${lbl}${r.nota?' · '+esc(r.nota.slice(0,40)):''}</div></div></div>`;
+        return `<div style="display:flex;align-items:center;gap:10px;background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:10px 12px;cursor:pointer" onclick="${act}"><span style="background:${bg};color:#fff;font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:5px;white-space:nowrap;min-width:44px;text-align:center">${r.hora?fmtRecHora(r.hora):'📅'}</span><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:0.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.nombre)}</div><div style="font-size:0.73rem;color:#64748b;margin-top:1px">${lbl}${r.nota?' · '+esc(r.nota.slice(0,40)):''}</div></div></div>`;
       });
       return `<div><div style="font-size:0.78rem;font-weight:600;color:#64748b;margin-bottom:8px;text-transform:capitalize">${dateLabel}</div><div style="display:flex;flex-direction:column;gap:6px">${rows.join('')}</div></div>`;
     }
