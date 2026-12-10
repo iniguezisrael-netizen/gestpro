@@ -16660,7 +16660,7 @@ function renderCobranza() {
         })()}
         </tbody>
       </table>
-      </div></div>` : `
+      </div></div></div>` : `
 <div class="search-bar"><input type="text" placeholder="Buscar por cliente, empresa, encargado o pedido/factura..." value="${esc(window._cobSearch||'')}" oninput="_cobSearchInput(this.value)" /></div>
       <div class="table-wrap"><table id="tbl-cob">
         <tr>${canManage ? '<th style="width:28px">' + (_cobArchivo ? '<input type="checkbox" id="cob-arch-chk-all" onchange="document.querySelectorAll(\'.cob-arch-chk\').forEach(c=>c.checked=this.checked)" style="cursor:pointer" />' : '') + '</th>' : ''}<th>Cliente / Empresa</th><th>Factura y/o Nota</th><th style="cursor:pointer;user-select:none;white-space:nowrap;position:relative" onclick="event.stopPropagation();_cobToggleFechaDD()" title="Ordenar por fecha">${(()=>{var _dd=window._cobFechaDD;var _s=_cobFechaSort;var hdr='Fecha '+(_s==='asc'?'↑':'↓')+' <span style="font-size:0.7rem;color:#3b82f6">▾</span>';if(!_dd)return hdr;var mki=function(fn,lbl){var a=(_s==='asc'&&fn==='_cobSetFechaSortAsc')||(_s==='desc'&&fn==='_cobSetFechaSortDesc');return '<div onclick="'+fn+'()" style="display:flex;align-items:center;gap:10px;padding:9px 14px;cursor:pointer;font-size:0.87rem;font-weight:'+(a?'700':'500')+';color:'+(a?'#1d4ed8':'#334155')+';background:'+(a?'#eff6ff':'white')+'">'+'<span style="width:22px;text-align:center">'+(a?'<b>':'')+lbl.slice(0,1)+(a?'</b>':'')+'</span>'+lbl.slice(1)+(a?'<span style="margin-left:auto;color:#1d4ed8">&#10003;</span>':'')+'</div>';};return hdr+'<div style="position:absolute;top:calc(100% + 4px);left:0;background:white;border:1.5px solid #e2e8f0;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);min-width:190px;z-index:200;overflow:hidden" onclick="event.stopPropagation()">'+'<div style="padding:7px 12px;font-size:0.68rem;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid #f1f5f9">Ordenar por fecha</div>'+mki('_cobSetFechaSortAsc','↑ Más vieja primero')+mki('_cobSetFechaSortDesc','↓ Más nueva primero')+'</div>';})()}</th><th>Vence</th><th>Saldo</th><th style="cursor:pointer;user-select:none" onclick="_showCobEstadoMenu(this)" title="Filtrar por estado">Estado${_cobEstadoFiltro?' <span style="font-size:0.7em;background:#3b82f6;color:#fff;padding:1px 5px;border-radius:8px">'+esc(_cobEstadoFiltro)+'</span>':' <span style="font-size:0.75em;color:#94a3b8">▾</span>'}</th><th>Acc.</th></tr>
@@ -16686,7 +16686,7 @@ function renderCobranza() {
         </tr>`;}).join('') : `<tr><td colspan="${canManage && !_cobArchivo ? 8 : 7}" class="td-empty">Sin registros de cobranza.</td></tr>`}
       </table></div>
     ${_pgHTML('cobranza', _csTotal, 'renderCobranza')}
-    </div>``};
+    </div>`}`;
 }
 
 function _cobToggleFechaDD() {
