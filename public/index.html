@@ -9315,7 +9315,9 @@ async function _autorizarCredito(id) {
 window['_autorizarCredito'] = _autorizarCredito;
 
 function _borrarItemAuth(idx, updateFn) {
-  if (session.rol === 'admin') {
+  // Pedido NUEVO sin guardar (formulario Nueva Venta): cualquier rol puede quitar items.
+  // Pedido ya guardado (updateEditPedidoItems): se mantiene la autorización de admin.
+  if (session.rol === 'admin' || updateFn === 'updateVentaItems') {
     ventaItems.splice(idx, 1);
     if (window[updateFn]) window[updateFn]();
     return;
