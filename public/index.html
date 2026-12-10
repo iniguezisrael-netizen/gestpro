@@ -32,6 +32,7 @@
     --border: #e2e8f0;
     --sidebar-w: 220px;
     --fs-xs:0.75rem; --fs-sm:0.875rem; --fs-base:1rem; --fs-lg:1.125rem; --fs-xl:1.25rem;
+    --sidebar-border:#334155; --sidebar-muted:#94a3b8; --sidebar-section:#475569;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Inter', 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overscroll-behavior-y: contain; touch-action: pan-y pinch-zoom; }
@@ -64,7 +65,7 @@
   .btn {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 0 16px; height: 36px; border: 1px solid transparent; border-radius: 7px;
-    font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: all 0.15s;
+    font-size: var(--fs-sm); font-weight: 500; cursor: pointer; transition: all 0.15s;
     position: relative; overflow: hidden; white-space: nowrap; flex-shrink: 0;
   }
   .btn:active:not(:disabled) { transform: scale(0.97); }
@@ -107,25 +108,25 @@
     overflow: hidden;
   }
   .sidebar-header {
-    padding: 20px 16px; border-bottom: 1px solid #334155; flex-shrink: 0;
+    padding: 20px 16px; border-bottom: 1px solid var(--sidebar-border); flex-shrink: 0;
   }
-  .sidebar-header h2 { font-size: 1rem; color: #e2e8f0; }
-  .sidebar-header p { font-size: 0.75rem; color: #94a3b8; margin-top: 4px; }
+  .sidebar-header h2 { font-size: var(--fs-base); color: #e2e8f0; }
+  .sidebar-header p { font-size: var(--fs-xs); color: var(--sidebar-muted); margin-top: 4px; }
   .sidebar-badge {
     display: inline-block; background: var(--primary); color: white;
     font-size: 0.65rem; padding: 2px 8px; border-radius: 20px; margin-top: 4px;
   }
   .sidebar nav { flex: 1; min-height: 0; padding: 12px 8px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-  .nav-section { font-size: 0.68rem; text-transform: uppercase; color: #475569; padding: 14px 12px 5px; letter-spacing: 1.2px; font-weight: 700; }
+  .nav-section { font-size: 0.68rem; text-transform: uppercase; color: var(--sidebar-section); padding: 14px 12px 5px; letter-spacing: 1.2px; font-weight: 700; }
   .nav-item {
     display: flex; align-items: center; gap: 10px; padding: 9px 12px;
-    border-radius: 8px; cursor: pointer; font-size: 0.875rem; color: #94a3b8;
+    border-radius: 8px; cursor: pointer; font-size: var(--fs-sm); color: var(--sidebar-muted);
     transition: all 0.15s; margin-bottom: 2px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .nav-item:hover { background: #334155; color: white; }
+  .nav-item:hover { background: var(--sidebar-border); color: white; }
   .nav-item.active { background: var(--primary); color: white; border-left: 3px solid rgba(255,255,255,0.8); padding-left: 9px; }
-  .nav-icon { font-size: 1rem; width: 20px; text-align: center; flex-shrink: 0; }
+  .nav-icon { font-size: var(--fs-base); width: 20px; text-align: center; flex-shrink: 0; }
   /* Scrollbar del sidebar */
   .sidebar nav::-webkit-scrollbar { width: 4px; }
   .sidebar nav::-webkit-scrollbar-track { background: transparent; }
@@ -135,10 +136,10 @@
   .modal::-webkit-scrollbar-track { background: transparent; }
   .modal::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
   .modal::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-  .sidebar-footer { padding: 12px 8px; border-top: 1px solid #334155; flex-shrink: 0; }
+  .sidebar-footer { padding: 12px 8px; border-top: 1px solid var(--sidebar-border); flex-shrink: 0; }
   .logout-btn {
     display: flex; align-items: center; gap: 10px; padding: 9px 12px;
-    border-radius: 8px; cursor: pointer; font-size: 0.875rem; color: #f87171;
+    border-radius: 8px; cursor: pointer; font-size: var(--fs-sm); color: #f87171;
     transition: all 0.15s; width: 100%; background: none; border: none;
   }
   .logout-btn:hover { background: #3f1f1f; }
@@ -174,7 +175,7 @@
   .card { background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.07); transition: box-shadow 0.2s; }
   .card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.1); }
   .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
-  .card-title { font-size: 1rem; font-weight: 700; flex-shrink: 0; }
+  .card-title { font-size: var(--fs-base); font-weight: 700; flex-shrink: 0; }
   .card-header > div, .card-header > span + div { display: flex; gap: 6px; flex-wrap: wrap; }
   /* ── Recordatorios Outlook-style ───────────────────────────── */
   .rec-wrap { background:var(--card,#fff); border-radius:10px; padding:14px 16px; }
@@ -247,15 +248,15 @@
   .tbl-inv-sticky-wrap { max-height: calc(100vh - 190px); overflow-y: auto; }
   .tbl-inv-sticky thead th { position: sticky; top: 0; z-index: 30; background: var(--bg); box-shadow: 0 1px 0 var(--border); }
   .table-wrap table thead th { position:sticky; top:0; z-index:2; background:var(--card); box-shadow:0 1px 0 var(--border); }
-  table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-  th { background: var(--bg); padding: 10px 12px; text-align: left; font-weight: 600; color: var(--text-light); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th { background: var(--bg); padding: 10px 12px; text-align: left; font-weight: 600; color: var(--text-light); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
   td { padding: 10px 12px; border-top: 1px solid var(--border); color: var(--text); transition: background 0.12s; }
   tr:hover td { background: #eef2f9; }
   /* Columnas que nunca deben partir */
   td .badge, td strong[style*="color:var(--primary)"] { white-space: nowrap; }
   .badge {
     display: inline-block; padding: 3px 10px; border-radius: 20px;
-    font-size: 0.75rem; font-weight: 600; white-space: nowrap;
+    font-size: var(--fs-xs); font-weight: 600; white-space: nowrap;
   }
   .badge-green  { background: #dcfce7; color: #15803d; }
   .badge-red    { background: #fee2e2; color: #b91c1c; }
@@ -266,6 +267,10 @@
   .badge-reportado { background:#fdf4ff; color:#7e22ce; border:1px solid #d8b4fe; display:inline-flex; flex-direction:column; align-items:center; gap:0; padding:4px 10px; border-radius:20px; font-size:0.75rem; font-weight:600; line-height:1.3 }
   .badge-reportado .rp-rol { font-size:0.65rem; font-weight:400; opacity:.7 }
   .badge-gray   { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+  .text-danger  { color: var(--danger); }
+  .text-warning { color: var(--warning); }
+  .text-success { color: var(--success); }
+  .text-muted   { color: var(--text-light); }
 
   /* MODAL */
   .overlay {
@@ -341,7 +346,7 @@
   .ac-item:last-child { border-bottom: none; }
   .ac-item:hover, .ac-item.ac-active { background: #eff6ff; }
   .ac-item-name { font-size: 0.88rem; font-weight: 600; color: var(--text); }
-  .ac-item-sub { font-size: 0.75rem; color: var(--text-light); margin-top: 2px; }
+  .ac-item-sub { font-size: var(--fs-xs); color: var(--text-light); margin-top: 2px; }
 
   /* SEARCH */
   .search-bar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
@@ -694,7 +699,7 @@
   .dark-toggle-btn {
     width: 32px; height: 32px; border-radius: 50%;
     background: none; border: 1.5px solid var(--border);
-    cursor: pointer; font-size: 1rem; display: flex; align-items: center;
+    cursor: pointer; font-size: var(--fs-base); display: flex; align-items: center;
     justify-content: center; transition: all 0.2s; color: var(--text); flex-shrink: 0;
   }
   .dark-toggle-btn:hover { background: var(--bg); transform: rotate(20deg); }
@@ -28124,13 +28129,15 @@ function logActividad(accion, detalle) {
     if (typeof openPersonalRecModal === 'function') openPersonalRecModal(persId);
   };
   window._recDescartarPers = function(persId) {
-    // Solo descartar del popup — el item sigue en la agenda (NO marcar completado).
-    // Igual que cotizaciones: agrega a lista local para no mostrar popup de nuevo.
     _dismissItem('pers_' + persId);
-    const el = document.querySelector('[data-pers-id="'+persId+'"]');
-    if (el) el.remove();
-    const panel = document.getElementById('_rec-panel');
-    if (panel && !panel.querySelector('.rec-item')) panel.remove();
+    if (typeof descartarPersonalRec === 'function') {
+      descartarPersonalRec(persId);
+    } else {
+      const el = document.querySelector('[data-pers-id="'+persId+'"]');
+      if (el) el.remove();
+      const panel = document.getElementById('_rec-panel');
+      if (panel && !panel.querySelector('.rec-item')) panel.remove();
+    }
   };
   window._recPosponerPers = function(btn) {
     const persId = btn.dataset.persId;
