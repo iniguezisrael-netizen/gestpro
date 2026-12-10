@@ -9154,7 +9154,7 @@ function _vtNombreCredito(vt) {
   return (emp && !_EXCLUIR_CREDITO.includes(emp.toLowerCase())) ? emp : (vt && vt.cliente) || '';
 }
 function vtCreditoAutorizado(vt) {
-  return clienteCreditoAutorizado(_vtNombreCredito(vt));
+  return clienteCreditoAutorizado(_vtNombreCredito(vt)) || !!(vt && vt.creditoUnicaOcasion);
 }
 function autorizarCreditoCliente(nombre) {
   const k = clienteKey(nombre);
@@ -9862,37 +9862,15 @@ function _aplicarCredito(id, _datos) {
   const tel = (_datos && _datos.tel != null) ? _datos.tel : (document.getElementById('oc-tel')?.value.trim() || '');
   const pedido = (_datos && _datos.pedido != null) ? _datos.pedido : (document.getElementById('oc-pedido')?.value.trim() || folioDefault);
 
-  const cobId = sid();
-  db.cobranza.push({
-    id: cobId,
-    cliente: vt.cliente,
-    encargado: encargado || vt.usuario || session.nombre,
-    tel,
-    pedido,
-    folioPedido: vt.folioPedido || '',
-    ventaId: vt.id,
-    fecha: today(),
-    total: vt.total,
-    credito,
-    ...(diasCredito ? { diasCredito } : {}),
-    ...(unicaOcasion ? { unicaOcasion: true } : {}),
-    estado: 'Pendiente',
-    recFecha: '',
-    recNota: '',
-    recHecho: false,
-    abonos: yaPagado > 0 ? [{ monto: yaPagado, fecha: today(), nota: 'Anticipo del pedido (previo a cobranza)' }] : [],
-    usuario: session.nombre
-  });
-  vt.cobranzaId = cobId;
-  vt.entregadoPor = encargado || session.nombre;
-  vt.estado = 'Entregado';
-  if (!unicaOcasion) {
+  if (unicaOcasion) {
+    vt.creditoUnicaOcasion = true;
+  } else {
     autorizarCreditoCliente(_vtNombreCredito(vt));
     save('gp_clientesCredito', db.clientesCredito);
     fsWriteCollection('clientesCredito', db.clientesCredito).catch(e => console.warn('[credito] Error Firestore:', e));
   }
-  saveDb(['ventas','cobranza']); closeModal(); renderVentas();
-  _info('✅ Crédito otorgado. El pedido ' + pedido + ' se marcó como Entregado y se envió a Cobranza.');
+  saveDb(['ventas']); closeModal(); renderVentas();
+  _info('✅ Crédito autorizado. Se registrará en Cobranza cuando se marque como Entregado.');
 }
 window['_aplicarCredito'] = _aplicarCredito;
 
