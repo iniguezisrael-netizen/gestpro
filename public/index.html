@@ -1863,6 +1863,16 @@ async function _cargarFacturasPeriodo(anio, mes) {
 
 async function _rtdbWriteCollection(colName, arr) {
   if (!rtdb || !RTDB_DUAL_WRITE) return;
+  // Protección: sesión cargada desde Firestore (datos viejos) no debe pisar RTDB.
+  if (window._cargaFirestoreFallback) {
+    const _ahora = Date.now();
+    if (!window._avisoFallbackTs || _ahora - window._avisoFallbackTs > 30000) {
+      window._avisoFallbackTs = _ahora;
+      try { _toast('⚠️ Tus datos están desactualizados y NO se guardó este cambio. Recarga la página (Ctrl+Shift+R) e inténtalo de nuevo.', 'error', 12000); } catch(e) {}
+    }
+    console.warn('[RTDB] Escritura bloqueada (carga por fallback Firestore):', colName);
+    return;
+  }
   try {
     // Limpiar fotos base64 antes de escribir a RTDB — son temporales y pesan mucho.
     // Las fotos ya sincronizadas a Storage (https://) se conservan.
@@ -2408,7 +2418,7 @@ async function loadFromFirebase() {
               return;
             }
             // [_ver_ids] Descarga selectiva por registro
-            const _verIdsLocal = (() => { try { return JSON.parse(localStorage.getItem('gp__ver_ids')); } catch(e) { return {}; } })();
+            const _verIdsLocal = (() => { try { return JSON.parse(localStorage.getItem('gp__ver_ids')) || {}; } catch(e) { return {}; } })();
             _rAll = {};
             for (const c of _changed) {
               if (FS_ARRAY_COLS.includes(c)) {
@@ -2526,6 +2536,8 @@ async function loadFromFirebase() {
       } catch(_rErr) { console.warn('[RTDB] Fallback a Firestore:', _rErr.message); }
     }
     // ── Fallback: carga original desde Firestore ─────────────────────────────
+    // Firestore está congelado (datos viejos): esta sesión NO debe escribir colecciones completas a RTDB.
+    window._cargaFirestoreFallback = true;
 
     const rol = session && session.rol;
     const priority = (_FS_PRIORITY[rol] || []).filter(c => FS_COLLECTIONS.includes(c));
@@ -24296,9 +24308,7 @@ async function descartarPersonalRec(id) {
   const updated = (db.recordatoriosPersonales||[]).map(p => p.id === id ? {...p, atendido:true} : p);
   db.recordatoriosPersonales = updated;
   try { save('gp_recordatoriosPersonales', updated); } catch(e) {}
-  if (rtdb && RTDB_DUAL_WRITE) {
-    try { await _rtdbWriteCollection('recordatoriosPersonales', updated); } catch(e) {}
-  }
+  try { await fsWriteCollection('recordatoriosPersonales', updated); } catch(e) {}
   if (window._recViewingId === 'pers_' + id) window._recViewingId = null;
   if (window._recAbrirPersId === id) window._recAbrirPersId = null;
   const _el = document.querySelector('[data-pers-id="'+id+'"]');
