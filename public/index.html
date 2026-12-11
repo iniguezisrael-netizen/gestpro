@@ -2724,7 +2724,10 @@ function _startRTDBListenerForCol(colName) {
     if (colName === 'cajas' && loc.movimientos && loc.movimientos.length) {
       const srvMovIds = new Set((r.movimientos || []).map(m => String(m.id)));
       const localExtra = loc.movimientos.filter(m => m.id != null && !srvMovIds.has(String(m.id)));
-      if (localExtra.length) r = { ...r, movimientos: [...(r.movimientos || []), ...localExtra] };
+      if (localExtra.length) {
+        r = { ...r, movimientos: [...(r.movimientos || []), ...localExtra] };
+        setTimeout(() => { if (RTDB_DUAL_WRITE && rtdb) rtdb.ref('db/cajas/' + String(r.id)).set(r).catch(()=>{}); }, 300);
+      }
     }
     if (loc.items && loc.items.some(i => i.estado) && r.items && r.items.length && !r.items.some(i => i.estado)) {
       r = { ...r, items: loc.items };
