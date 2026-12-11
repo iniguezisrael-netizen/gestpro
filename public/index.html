@@ -11695,6 +11695,18 @@ document.addEventListener('paste', e => {
 
   // Detectar qué contexto de fotos está activo según el preview visible en el DOM
   const contextos = [
+    { previewId: 'fotos-preview-list', handler: file => {
+        const token = _fotoSession;
+        comprimirImagen(file, dataUrl => {
+          if (_fotoSession !== token) return;
+          _fotosSubiendo++; renderFotosPreview();
+          subirFotoAStorage(dataUrl, 'inventario', url => {
+            if (_fotoSession !== token) return;
+            _fotosSubiendo--; _tempFotos.push(url); renderFotosPreview();
+          });
+        });
+      }
+    },
     { previewId: 'fotos-preview-cz', handler: file => {
         const token = _fotoSessionCz;
         comprimirImagen(file, dataUrl => {
