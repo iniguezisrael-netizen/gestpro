@@ -7964,7 +7964,7 @@ function guardarEditPedido(id) {
   vt.color       = document.getElementById('ep-color')?.value.trim()    || '';
   vt.observaciones = document.getElementById('ep-obs')?.value           || '';
   vt.tiempoFabricacion = document.getElementById('ep-tiempo-fabricacion')?.value.trim() || vt.tiempoFabricacion || '';
-  if (can(['admin','secretaria','auxiliar'])) { const _epFact = document.getElementById('ep-factura')?.value.trim(); vt.numFactura = _epFact || undefined; }
+  if (can(['admin','secretaria','auxiliar'])) { const _epFact = document.getElementById('ep-factura')?.value.trim(); if (_epFact) vt.numFactura = _epFact; else delete vt.numFactura; }
   vt.notas       = document.getElementById('ep-notas')?.value           || '';
   vt.fotos = [..._tempFotosEp];
   // Stock materia V2: reajustar según cambios (solo pedidos nuevos y aún abiertos)
