@@ -12106,7 +12106,7 @@ function openCotizModal(id, templateId) {
         </div>
       </div>
     </details>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+    <div style="display:none;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
       <div class="form-group"><label>Estado</label>
         <select id="cz-estado-form">
           ${['Pendiente','Aprobada','Rechazada','Enviada'].map(s=>`<option ${(cEdit&&cEdit.estado===s)||(!cEdit&&s==='Pendiente')?'selected':''}>${s}</option>`).join('')}
@@ -12114,9 +12114,9 @@ function openCotizModal(id, templateId) {
       </div>
       
     </div>
-    <div class="form-group"><label>Notas / Condiciones</label><textarea id="cz-notas" rows="2" placeholder="Condiciones de pago, tiempos de entrega...">${esc(cEdit?cEdit.notas||'':'')}</textarea></div>
+    <div class="form-group" style="display:none"><label>Notas / Condiciones</label><textarea id="cz-notas" rows="2" placeholder="Condiciones de pago, tiempos de entrega...">${esc(cEdit?cEdit.notas||'':'')}</textarea></div>
     ${(()=>{const _cze=cEdit?_getMyRec(cEdit):{};window.__czMyRec=_cze;return'';})()}
-    <details style="margin:10px 0">
+    <details style="display:none;margin:10px 0">
       <summary style="cursor:pointer;font-size:0.8rem;font-weight:700;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px;padding:4px 0">🔔 Recordatorio de Seguimiento <span style="font-weight:400;text-transform:none;letter-spacing:0">(clic para abrir)</span></summary>
       <div style="margin-top:8px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
