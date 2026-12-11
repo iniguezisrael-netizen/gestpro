@@ -5812,6 +5812,7 @@ function _descontarProdVenta(vtItems) {
 
 // Descuenta materia prima al entregar (solo Entregado, no Pagada)
 function _descontarMateriaVenta(vt) {
+  if (vt._stockV2) { (vt.items||[]).forEach(it => { if (_matV2Mat(it)) _matV2Tomar(it); }); vt._materiaDescontada = true; return; }
   if (vt._materiaDescontada) return;
   let hubo = false;
   (vt.items||[]).forEach(it => {
@@ -5827,6 +5828,71 @@ function _descontarMateriaVenta(vt) {
     }
   });
   if (hubo) vt._materiaDescontada = true;
+}
+
+// ── Stock de materia prima V2 (pedidos nuevos desde cotización): registro por artículo en _descontado ──
+function _matV2Mat(it) {
+  if (!it || it._tipo !== 'materia' || it._itemId == null) return null;
+  const mat = (db.materia||[]).find(x => String(x.id) === String(it._itemId));
+  return (mat && mat.cantidad != null) ? mat : null;
+}
+// Descuenta min(faltante, stock) y anota lo realmente descontado en el artículo
+function _matV2Tomar(it) {
+  const mat = _matV2Mat(it);
+  if (!mat) return 0;
+  const falta = Math.max(0, (+it.cantidad||0) - (+it._descontado||0));
+  const take = Math.min(falta, Math.max(0, +mat.cantidad||0));
+  if (take > 0) { mat.cantidad = (+mat.cantidad||0) - take; it._descontado = (+it._descontado||0) + take; }
+  return take;
+}
+function _matV2Devolver(it, qty) {
+  const mat = _matV2Mat(it);
+  if (!mat || !(qty > 0)) return;
+  mat.cantidad = (+mat.cantidad||0) + qty;
+}
+// Al crear el pedido: descuenta lo disponible. Devuelve líneas de resumen para avisar.
+function _matV2Crear(vt) {
+  const res = [];
+  vt._stockV2 = true;
+  (vt.items||[]).forEach(it => {
+    if (!_matV2Mat(it)) return;
+    it._descontado = 0;
+    const take = _matV2Tomar(it);
+    res.push('• ' + (it.producto||'Artículo') + ': se descontó ' + take + ' de ' + (it.cantidad||0));
+  });
+  return res;
+}
+// Cancelar: regresa exactamente lo descontado
+function _matV2Cancelar(vt) {
+  (vt.items||[]).forEach(it => {
+    if (!_matV2Mat(it)) return;
+    _matV2Devolver(it, +it._descontado||0);
+    it._descontado = 0;
+  });
+}
+// Editar pedido: solo reajusta artículos de materia cuya cantidad total cambió o que se quitaron
+function _matV2Editar(vt, itemsNuevos) {
+  const agg = {};
+  (vt.items||[]).forEach(it => {
+    if (!_matV2Mat(it)) return;
+    const k = String(it._itemId);
+    agg[k] = agg[k] || { oldQty:0, oldDesc:0, newQty:0, ref:it, nuevos:[] };
+    agg[k].oldQty += (+it.cantidad||0); agg[k].oldDesc += (+it._descontado||0);
+  });
+  (itemsNuevos||[]).forEach(it => {
+    if (!_matV2Mat(it)) return;
+    const k = String(it._itemId);
+    agg[k] = agg[k] || { oldQty:0, oldDesc:0, newQty:0, ref:it, nuevos:[] };
+    agg[k].newQty += (+it.cantidad||0); agg[k].nuevos.push(it);
+  });
+  Object.keys(agg).forEach(k => {
+    const g = agg[k];
+    if (g.oldQty === g.newQty && g.nuevos.length) return; // sin cambio de cantidad: no tocar
+    let pool = g.oldDesc;
+    g.nuevos.forEach(it => { const keep = Math.min(+it.cantidad||0, pool); it._descontado = keep; pool -= keep; });
+    if (pool > 0) _matV2Devolver(g.ref, pool);
+    g.nuevos.forEach(it => _matV2Tomar(it));
+  });
 }
 
 // Regresa stock al cancelar (productos y materia si ya fueron descontados)
@@ -5845,7 +5911,8 @@ function _regresarStockCancel(vt) {
     });
     vt._nuevaLogicaProd = true;
   }
-  if (vt._materiaDescontada) {
+  if (vt._stockV2) { _matV2Cancelar(vt); }
+  else if (vt._materiaDescontada) {
     (vt.items||[]).forEach(it => {
       if (it._tipo !== 'materia' || it._itemId == null) return;
       const mat = (db.materia||[]).find(x => String(x.id) === String(it._itemId));
@@ -7889,6 +7956,7 @@ function guardarEditPedido(id) {
   vt.ctRfc       = document.getElementById('ep-rfc')?.value.trim()      || vt.ctRfc     || '';
   vt.rfc         = vt.ctRfc;
   vt.fechaEntrega = document.getElementById('ep-fecha-entrega')?.value  || vt.fechaEntrega || '';
+  const _estPrevEp = vt.estado;
   vt.estado      = document.getElementById('ep-estado')?.value          || vt.estado;
   vt.unidad      = document.getElementById('ep-unidad')?.value.trim()   || '';
   vt.tipo        = document.getElementById('ep-tipo')?.value.trim()     || '';
@@ -7899,7 +7967,14 @@ function guardarEditPedido(id) {
   if (can(['admin','secretaria','auxiliar'])) { const _epFact = document.getElementById('ep-factura')?.value.trim(); vt.numFactura = _epFact || undefined; }
   vt.notas       = document.getElementById('ep-notas')?.value           || '';
   vt.fotos = [..._tempFotosEp];
+  // Stock materia V2: reajustar según cambios (solo pedidos nuevos y aún abiertos)
+  const _epAbierto = !!vt._stockV2 && _estPrevEp !== 'Entregado' && _estPrevEp !== 'Cancelada';
+  if (_epAbierto) {
+    if (vt.estado === 'Cancelada') { _matV2Cancelar(vt); ventaItems.forEach(i => { if (i._tipo === 'materia') i._descontado = 0; }); }
+    else _matV2Editar(vt, ventaItems);
+  }
   vt.items = ventaItems;
+  if (_epAbierto && vt.estado === 'Entregado') _descontarMateriaVenta(vt);
   vt.total = _totalFinal;
   vt.iva = ivaModeEp !== 'neto';
   vt.ivaMode = ivaModeEp;
@@ -7936,7 +8011,7 @@ function guardarEditPedido(id) {
   // Garantizar que el objeto editado está en db.ventas aunque onSnapshot lo haya reemplazado
   const _dbIdx = (db.ventas || []).findIndex(x => String(x.id) === String(vt.id));
   if (_dbIdx >= 0) db.ventas[_dbIdx] = vt; else db.ventas.push(vt);
-  saveDb(['ventas','cobranza','consignacion','productos']); closeModal(); renderVentas();
+  saveDb(['ventas','cobranza','consignacion','productos','materia']); closeModal(); renderVentas();
 }
 
 window['editarPedido'] = editarPedido;
@@ -12603,12 +12678,13 @@ function guardarPedido(c) {
     fotos: c.fotos ? [...c.fotos] : [],
     usuario: session.nombre
   };
+  const _resumenMat = _matV2Crear(nuevoPedido);
   db.ventas.push(nuevoPedido);
   c.estado = 'Aprobada';
-  saveDb(['ventas','cotizaciones','cajas']); closeModal();
+  saveDb(['ventas','cotizaciones','cajas','materia']); closeModal();
   navigate('ventas');
   generarCopiasPedido(nuevoPedido);
-  _info('✅ Pedido registrado correctamente.\n\nSe generaron las 3 copias en PDF: Administración, Cliente y Producción.');
+  _info('✅ Pedido registrado correctamente.\n\nSe generaron las 3 copias en PDF: Administración, Cliente y Producción.' + (_resumenMat.length ? '\n\n📦 Materia prima:\n' + _resumenMat.join('\n') : ''));
   if (anticipo > 0) {
     setTimeout(() => {
       _confirm('💵 Se registró un anticipo de $' + fmt(anticipo) + '.\n\n¿Deseas imprimir el recibo de pago ahora?', () => generarReciboPago(nuevoPedido.id, 0), null, {ok:'Imprimir'});
