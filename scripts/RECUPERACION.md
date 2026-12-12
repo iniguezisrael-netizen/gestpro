@@ -44,7 +44,7 @@ Get-ScheduledTask | Where-Object { $_.TaskName -match 'gestpro|backup|rtdb' } | 
 
 ## Límites (honestos)
 - Esto detecta y recupera; NO evita que un equipo con datos viejos sobrescriba colecciones completas. Eso requiere cambiar la app (guardar solo registros modificados) y se hace aparte.
-- Una foto por consola baja toda la base (~2 MB). Es poco, pero no la tomes en bucle.
+- Una foto por consola descarga toda la base de RTDB (hasta ~10 MB, que cuentan como descarga facturable). Tómala solo antes/después de un cambio, no en bucle.
 
 ## Hueco conocido de respaldos
 La computadora de Israel se apaga al terminar el día. Si alguien trabaja en la app después, ese tramo solo se cubre con la Cloud Function de la 1 am (`dailyBackup`; tenía un fallo `.trim()` anotado, sin verificar si ya se corrigió) y con el respaldo horario de Descargas (solo si la app del admin está abierta).
