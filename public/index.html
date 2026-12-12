@@ -1895,6 +1895,29 @@ async function _rtdbWriteCollection(colName, arr) {
         if (item != null && item.id != null) dataObj[String(item.id)] = item;
       });
       // null limpia entradas que ya no existen
+      // [SOMBRA Fase 0] Solo mide; no modifica datos ni el guardado.
+      try {
+        const _pv = (window._rtdbPrevData && window._rtdbPrevData[colName]) || null;
+        const _ss = (window._serverSnapshot && window._serverSnapshot[colName]) || {};
+        window._sombraProp = window._sombraProp || {};
+        const _own = (window._sombraProp[colName] = window._sombraProp[colName] || new Set());
+        let _cam = 0, _bor = 0, _des = 0, _ign = 0; const _camIds = [];
+        Object.keys(dataObj).forEach(k => {
+          const _js = JSON.stringify(dataObj[k]);
+          if (!_pv || _pv[k] !== _js) { _cam++; _camIds.push(k); }
+          else if (!_own.has(k) && _ss[k] !== undefined && JSON.stringify(_ss[k]) !== _js) _des++;
+        });
+        if (_pv) Object.keys(_pv).forEach(k => { if (!dataObj[k]) _bor++; });
+        Object.keys(_ss).forEach(k => { if (!dataObj[k] && !(_pv && _pv[k])) _ign++; });
+        _camIds.forEach(k => _own.add(k));
+        window._rtdbSombra = window._rtdbSombra || {};
+        const _a = (window._rtdbSombra[colName] = window._rtdbSombra[colName] || { guardados:0, total:0, cambiados:0, borrados:0, pisaViejo:0, ajenosQueBorraria:0, sinBase:0 });
+        _a.guardados++; _a.total = Object.keys(dataObj).length; _a.cambiados += _cam; _a.borrados += _bor;
+        _a.pisaViejo += _des; _a.ajenosQueBorraria += _ign; if (!_pv) _a.sinBase++;
+        window._rtdbSombraResumen = window._rtdbSombraResumen || (() => console.table(window._rtdbSombra));
+        console.info('[rtdb-sombra]', colName, 'cambió', _cam, 'de', _a.total, '| borra', _bor, '| pisaría viejos', _des, '| ajenos que borraría', _ign, _pv ? '' : '| SIN BASE');
+        if (_des || _ign) console.warn('[rtdb-sombra] ⚠ este guardado pisaría datos del servidor:', colName, _des, _ign);
+      } catch (e) {}
       await rtdb.ref('db/' + colName).set(dataObj);
       // [_ver_ids] Detectar registros que cambiaron/eliminaron y escribir timestamps
       const _prev = (window._rtdbPrevData && window._rtdbPrevData[colName]) || {};
