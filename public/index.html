@@ -9457,7 +9457,9 @@ function _borrarItemAuth(idx, updateFn) {
       articulo: (_bItem && (_bItem.nombre || _bItem.producto)) || 'Item',
       cant: (_bItem && _bItem.cant) || 1, precio: (_bItem && _bItem.precio) || 0,
       esGarantia: !!(_bItem && _bItem.esGarantia), pendienteCotizar: !!(_bItem && _bItem.pendienteCotizar),
-      ventaId: _bVentaId
+      ventaId: _bVentaId,
+      notaObs: _bVt ? (_bVt.observaciones || '') : '',
+      notasExtra: _bVt ? (_bVt.notas || '') : ''
     }, () => {
       ventaItems.splice(idx, 1);
       if (_bVentaId !== null) {
@@ -9713,7 +9715,13 @@ function _abrirPanelAuth() {
       </div>
       ${ctx.nota ? `<div style="font-size:0.82rem;color:#475569;margin-bottom:3px">📋 <strong ${ctx.ventaId!=null?`style="color:#2563eb;cursor:pointer;text-decoration:underline" onclick="_abrirPedidoConAuth(${ctx.ventaId},'${s.id}')"`:''  }>${esc(ctx.nota)}</strong></div>` : ''}
       ${ctx.cliente ? `<div style="font-size:0.82rem;color:#475569;margin-bottom:3px">👤 ${esc(ctx.cliente)}</div>` : ''}
-      ${ctx.articulo ? `<div style="font-size:0.82rem;color:#475569;margin-bottom:3px">📦 <strong>${esc(ctx.articulo)}</strong>${ctx.cant?' × '+ctx.cant:''}${ctx.precio?' · $'+fmt(ctx.precio):''}${ctx.esGarantia?' 🛡️':''}${ctx.pendienteCotizar?' 📋':''}</div>` : ''}
+      ${ctx.articulo ? `<div style="margin-top:7px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:8px;padding:9px 12px">
+        <div style="font-size:0.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#d97706;margin-bottom:3px">🗑️ Artículo a borrar</div>
+        <div style="font-size:0.95rem;font-weight:700;color:#0f172a">${esc(ctx.articulo)}${ctx.esGarantia?' 🛡️':''}${ctx.pendienteCotizar?' 📋':''}</div>
+        <div style="font-size:0.8rem;color:#64748b;margin-top:1px">${ctx.cant?'× '+ctx.cant+' unid.':''} ${ctx.precio?'&nbsp;·&nbsp; $'+fmt(ctx.precio):''}</div>
+      </div>` : ''}
+      ${ctx.notaObs ? `<div style="margin-top:5px;background:#fef9c3;border-left:3px solid #fde68a;border-radius:0 6px 6px 0;padding:5px 10px;font-size:0.78rem;color:#713f12">💬 <strong>Obs:</strong> ${esc(ctx.notaObs)}</div>` : ''}
+      ${ctx.notasExtra ? `<div style="margin-top:3px;font-size:0.78rem;color:#475569;padding-left:4px">📝 ${esc(ctx.notasExtra)}</div>` : ''}
       ${descSaldo}${descDesc}
       <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
         <input id="auth-pass-${s.id}" type="text" placeholder="Tu contraseña admin" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" style="-webkit-text-security:disc;text-security:disc;flex:1;padding:7px 10px;border:1.5px solid var(--border);border-radius:7px;font-size:0.85rem;background:var(--bg);color:var(--text)" />
@@ -9742,7 +9750,7 @@ function _abrirPedidoConAuth(ventaId, nodeId) {
     banner.id = 'auth-banner-inline';
     banner.style.cssText = 'background:#fffbeb;border:2px solid #fde68a;border-radius:10px;padding:12px 14px;margin-bottom:14px';
     banner.innerHTML = '<div style="font-weight:700;color:#d97706;margin-bottom:5px;font-size:0.88rem">🔔 Solicitud de borrado · ' + esc(_bSol) + '</div>'
-      + '<div style="font-size:0.82rem;color:#64748b;margin-bottom:10px">Pide borrar: <strong style="color:#1e293b">' + esc(_bCtx.articulo||'Item') + ' &times; ' + (_bCtx.cant||1) + ' &middot; $' + fmt(_bCtx.precio||0) + '</strong></div>'
+      + '<div style="font-size:0.82rem;color:#64748b;margin-bottom:10px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:8px;padding:9px 12px"><div style="font-size:0.67rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#d97706;margin-bottom:3px">🗑️ Artículo a borrar</div><div style="font-size:0.95rem;font-weight:700;color:#0f172a">' + esc(_bCtx.articulo||'Item') + (_bCtx.esGarantia?' 🛡️':'') + '</div><div style="font-size:0.8rem;color:#64748b;margin-top:1px">' + (_bCtx.cant?('× '+_bCtx.cant+' unid. · '):'') + '$' + fmt(_bCtx.precio||0) + '</div></div>'
       + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
       + '<input id="auth-banner-pass" type="text" placeholder="Tu contraseña admin" autocomplete="off" readonly onfocus="this.removeAttribute(\'readonly\')" style="-webkit-text-security:disc;text-security:disc;flex:1;min-width:140px;padding:7px 10px;border:1.5px solid #fde68a;border-radius:7px;font-size:0.84rem;background:#fff;color:#1e293b;font-family:inherit">'
       + '<button onclick="_responderDesdeModal(\'' + nodeId + '\',true)" class="btn btn-sm btn-success">✅ Aprobar</button>'
