@@ -15572,7 +15572,7 @@ function renderFacturas() {
   function _filtrarLista(filtro, omitir) {
     let lista = db.facturas.slice().reverse();
     if (filtro.nombre && omitir!=='nombre') lista = lista.filter(f=>{const _nh=((f.serie||'')+(f.folio||'')+' '+(f.serie||'')+' '+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+f.folio+' '+f.serie+' '+f.uuid+' '+(f.nombreArchivo||'')).toLowerCase();const _nt=filtro.nombre.toLowerCase();return _nh.includes(_nt)||_nh.includes(_nt.replace(/\s+/g,''));});
-    if (filtro.folio  && omitir!=='folio')  lista = lista.filter(f=>(f.conceptos||[]).some(c=>(c.descripcion||'').toLowerCase().includes(filtro.folio.toLowerCase())));
+    if (filtro.folio  && omitir!=='folio')  lista = lista.filter(f=>(f.conceptos||[]).some(c=>_normSearch(c.descripcion||'').includes(_normSearch(filtro.folio))));
     if (filtro.mes    && omitir!=='mes')    lista = lista.filter(f=>f.fecha && f.fecha.substring(5,7) === filtro.mes);
     if (filtro.anio   && omitir!=='anio')   lista = lista.filter(f=>f.fecha && f.fecha.substring(0,4) === filtro.anio);
     if (filtro.rfc    && omitir!=='rfc')    lista = lista.filter(f=>(f.rfcReceptor||'') === filtro.rfc);
