@@ -27789,8 +27789,9 @@ function _buscarGlobal(q) {
     if (!res.length) {
       if (_puedeArchCz) {
         const _vQ = v;
+        const _refineBarEmpty = `<div style="padding:8px 14px 10px;border-bottom:1px solid var(--border)"><input id="_gs-refine" type="search" value="${esc(v)}" placeholder="Refinar búsqueda…" autocomplete="off" style="width:100%;font-size:0.88rem;padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text);box-sizing:border-box" oninput="_buscarGlobal(this.value)"></div><div style="padding:10px 14px 4px;font-size:0.88rem;color:#64748b">No se encontró nada en registros activos.</div>`;
         showModal('Sin resultados para "' + esc(v) + '"',
-          '<div style="padding:10px 0 4px;font-size:0.88rem;color:#64748b">No se encontró nada en registros activos.</div>',
+          _refineBarEmpty,
           [
             { label: '📦 Buscar en archivo de cotizaciones', cls: 'btn-primary', action: () => {
                 closeModal();
@@ -27804,6 +27805,7 @@ function _buscarGlobal(q) {
             { label: 'Cerrar', cls: 'btn-secondary', action: closeModal }
           ]
         );
+        setTimeout(()=>{const _ri=document.getElementById('_gs-refine');if(_ri){_ri.focus();_ri.setSelectionRange(_ri.value.length,_ri.value.length);}},120);
       } else {
         showToast('Sin resultados para "' + v + '"', 'warn');
       }
