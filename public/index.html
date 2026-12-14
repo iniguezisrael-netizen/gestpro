@@ -1882,6 +1882,31 @@ async function _cargarFacturasPeriodo(anio, mes) {
   if (currentPage === 'facturas') filtrarFacturas(false);
 }
 
+// Cotizaciones: escritura POR REGISTRO. Solo manda lo que cambió y NUNCA borra por ausencia
+// (una pantalla que perdió un registro de memoria ya no lo borra del servidor).
+// Solo se borra lo que las pantallas de eliminar marcaron en window._czBorrar.
+async function _rtdbWriteCotizPorRegistro(dataObj) {
+  const col = 'cotizaciones';
+  window._rtdbPrevData = window._rtdbPrevData || {};
+  const prev = window._rtdbPrevData[col] || null;
+  const nuevoPrev = Object.assign({}, prev || {});
+  const up = {}, cambiados = [], borrados = [];
+  Object.keys(dataObj).forEach(k => {
+    const js = JSON.stringify(dataObj[k]);
+    if (!prev || prev[k] !== js) { up[k] = dataObj[k]; nuevoPrev[k] = js; cambiados.push(k); }
+  });
+  const pedidos = Array.from(window._czBorrar || []).map(String);
+  pedidos.forEach(k => { if (!dataObj[k]) { up[k] = null; delete nuevoPrev[k]; borrados.push(k); } });
+  if (!Object.keys(up).length) return;
+  await rtdb.ref('db/' + col).update(up);
+  pedidos.forEach(k => { try { window._czBorrar.delete(k); } catch(e) {} });
+  const _verUp = {};
+  cambiados.forEach(k => { _verUp[k] = Date.now(); });
+  borrados.forEach(k => { _verUp[k] = -1; });
+  rtdb.ref('db/_ver_ids/' + col).update(_verUp).catch(() => {});
+  window._rtdbPrevData[col] = nuevoPrev;
+}
+
 async function _rtdbWriteCollection(colName, arr) {
   if (!rtdb || !RTDB_DUAL_WRITE) return;
   // Protección: sesión cargada desde Firestore (datos viejos) no debe pisar RTDB.
@@ -1937,6 +1962,9 @@ async function _rtdbWriteCollection(colName, arr) {
         console.info('[rtdb-sombra]', colName, 'cambió', _cam, 'de', _a.total, '| borra', _bor, '| pisaría viejos', _des, '| ajenos que borraría', _ign, _pv ? '' : '| SIN BASE');
         if (_des || _ign) console.warn('[rtdb-sombra] ⚠ este guardado pisaría datos del servidor:', colName, _des, _ign);
       } catch (e) {}
+      if (colName === 'cotizaciones') {
+        await _rtdbWriteCotizPorRegistro(dataObj);
+      } else {
       await rtdb.ref('db/' + colName).set(dataObj);
       // [_ver_ids] Detectar registros que cambiaron/eliminaron y escribir timestamps
       const _prev = (window._rtdbPrevData && window._rtdbPrevData[colName]) || {};
@@ -1959,6 +1987,7 @@ async function _rtdbWriteCollection(colName, arr) {
       const _newSnap = {};
       cleanFinal.forEach(it => { if (it && it.id != null) _newSnap[String(it.id)] = JSON.stringify(it); });
       window._rtdbPrevData[colName] = _newSnap;
+      }
     }
     // Version hash: marcar colección como actualizada en db/_ver
     rtdb.ref('db/_ver/' + colName).set(Date.now()).catch(() => {});
@@ -12528,6 +12557,11 @@ function saveCotiz(id) {
   // Escribir la cotización directamente a Firestore (sin pasar por el dirty-check del batch)
   // para garantizar que el cambio llega al servidor aunque el snapshot esté desactualizado.
   const _objToSave = JSON.parse(JSON.stringify(obj));
+  // Guardar de inmediato (local + RTDB por registro), sin depender de que Firestore responda
+  if (!window._ownWriteUntilByCol) window._ownWriteUntilByCol = {};
+  window._ownWriteUntilByCol['cotizaciones'] = Date.now() + 6000;
+  try { save('gp_cotizaciones', db.cotizaciones); } catch(e) {}
+  _rtdbWriteCollection('cotizaciones', db.cotizaciones).catch(e => console.warn('[rtdb-write] cotizacion', e));
   if (firestore) {
     if (!window._ownWriteUntilByCol) window._ownWriteUntilByCol = {};
     window._ownWriteUntilByCol['cotizaciones'] = Date.now() + 6000;
@@ -12931,6 +12965,7 @@ function delCotiz(id) {
     const c = findById(db.cotizaciones, id);
     if (c) _eliminarFotosR2(c.fotos);
     db.cotizaciones = db.cotizaciones.filter(x => x.id !== id);
+    (window._czBorrar = window._czBorrar || new Set()).add(String(id));
     saveDb('cotizaciones'); renderCotizaciones();
   }, null, {ok:'Eliminar'});
 }
@@ -12950,6 +12985,7 @@ function eliminarCotizSeleccionadas() {
       if (session.rol !== 'admin') return;
       db.cotizaciones.filter(x => ids.includes(x.id)).forEach(c => _eliminarFotosR2(c.fotos));
       db.cotizaciones = db.cotizaciones.filter(x => !ids.includes(x.id));
+      window._czBorrar = window._czBorrar || new Set(); ids.forEach(i => window._czBorrar.add(String(i)));
       saveDb('cotizaciones'); closeModal(); renderCotizaciones();
     }},
     { label:'Cancelar', cls:'btn-secondary', action:closeModal }
@@ -12972,6 +13008,7 @@ function eliminarCotizTodas() {
       if (session.rol !== 'admin') return;
       const idsVisibles = new Set(visibles.map(c=>c.id));
       db.cotizaciones = db.cotizaciones.filter(x => !idsVisibles.has(x.id));
+      window._czBorrar = window._czBorrar || new Set(); idsVisibles.forEach(i => window._czBorrar.add(String(i)));
       saveDb('cotizaciones'); closeModal(); renderCotizaciones();
     }},
     { label:'Cancelar', cls:'btn-secondary', action:closeModal }
