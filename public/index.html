@@ -1907,6 +1907,41 @@ async function _rtdbWriteCotizPorRegistro(dataObj) {
   window._rtdbPrevData[col] = nuevoPrev;
 }
 
+// Consignación: escritura POR CAMPO. Solo manda los campos que cambiaron en ESTE dispositivo,
+// así una pantalla con datos viejos ya no borra fotos (ni nada) que no tocó, y NUNCA borra por
+// ausencia: solo se elimina lo marcado en window._consigBorrar (delConsig).
+async function _rtdbWriteConsigPorCampo(dataObj) {
+  const col = 'consignacion';
+  window._rtdbPrevData = window._rtdbPrevData || {};
+  const prev = window._rtdbPrevData[col] || null;
+  const nuevoPrev = Object.assign({}, prev || {});
+  const up = {}, cambiados = [], borrados = [];
+  const MALO = /[.$#\[\]\/]/;
+  Object.keys(dataObj).forEach(k => {
+    const cur = dataObj[k]; const js = JSON.stringify(cur);
+    if (prev && prev[k] === js) return;
+    nuevoPrev[k] = js; cambiados.push(k);
+    let po = null;
+    if (prev && prev[k]) { try { po = JSON.parse(prev[k]); } catch(e) {} }
+    if (!po || typeof po !== 'object') { up[k] = cur; return; }   // registro nuevo / sin base: completo
+    const campos = {}; let seguro = true;
+    Object.keys(cur).forEach(f => { if (MALO.test(f)) seguro = false; else if (JSON.stringify(cur[f]) !== JSON.stringify(po[f])) campos[f] = cur[f]; });
+    Object.keys(po).forEach(f => { if (MALO.test(f)) seguro = false; else if (!(f in cur)) campos[f] = null; });
+    if (!seguro) { up[k] = cur; return; }
+    Object.keys(campos).forEach(f => { up[k + '/' + f] = campos[f]; });
+  });
+  const pedidos = Array.from(window._consigBorrar || []).map(String);
+  pedidos.forEach(k => { if (!dataObj[k]) { up[k] = null; delete nuevoPrev[k]; borrados.push(k); } });
+  if (!Object.keys(up).length) { window._rtdbPrevData[col] = nuevoPrev; return; }
+  await rtdb.ref('db/' + col).update(up);
+  pedidos.forEach(k => { try { window._consigBorrar.delete(k); } catch(e) {} });
+  const _verUp = {};
+  cambiados.forEach(k => { _verUp[k] = Date.now(); });
+  borrados.forEach(k => { _verUp[k] = -1; });
+  rtdb.ref('db/_ver_ids/' + col).update(_verUp).catch(() => {});
+  window._rtdbPrevData[col] = nuevoPrev;
+}
+
 async function _rtdbWriteCollection(colName, arr) {
   if (!rtdb || !RTDB_DUAL_WRITE) return;
   // Protección: sesión cargada desde Firestore (datos viejos) no debe pisar RTDB.
@@ -1964,6 +1999,8 @@ async function _rtdbWriteCollection(colName, arr) {
       } catch (e) {}
       if (colName === 'cotizaciones') {
         await _rtdbWriteCotizPorRegistro(dataObj);
+      } else if (colName === 'consignacion') {
+        await _rtdbWriteConsigPorCampo(dataObj);
       } else {
       await rtdb.ref('db/' + colName).set(dataObj);
       // [_ver_ids] Detectar registros que cambiaron/eliminaron y escribir timestamps
@@ -6166,6 +6203,7 @@ function delConsig(id) {
     const item = db.consignacion.find(x => x.id === id);
     if (item) _eliminarFotosR2(item.fotos);
     db.consignacion = db.consignacion.filter(x => x.id !== id);
+    (window._consigBorrar = window._consigBorrar || new Set()).add(String(id));
     // Registrar como eliminado para que ningún dispositivo lo restaure por merge offline
     _addTombstone('consignacion', id);
     // Asegurar que _firestoreKnownIds lo incluya para que el batch lo borre correctamente
