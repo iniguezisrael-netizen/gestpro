@@ -63,6 +63,17 @@ PATRONES_FIXES = [
     "tipo==='productos' ? (i.cantidad||0) - _apartadosProd(i.id) : i.cantidad||0;",
     # Fix: vSelAddItem bloquea agregar producto 100% apartado
     "_disp = (item.cantidad||0) - _apartadosProd(item.id)",
+    # 15-dic-2026: arreglos de agenda y de perdida de datos (no deben desaparecer)
+    # Agenda: el calendario lee los recordatorios con _getSegRec (358fad4, restaurado en d7fc2a8)
+    "const _sr=_getSegRec(c)",
+    # Cotizaciones: escritura RTDB por registro, sin borrar por ausencia (d8bbdeb)
+    "async function _rtdbWriteCotizPorRegistro",
+    "await _rtdbWriteCotizPorRegistro(dataObj)",
+    "window._czBorrar",
+    # Consignacion: escritura RTDB por campo, sin borrar por ausencia (68969ba)
+    "async function _rtdbWriteConsigPorCampo",
+    "await _rtdbWriteConsigPorCampo(dataObj)",
+    "window._consigBorrar",
 ]
 
 errores = []
@@ -113,6 +124,40 @@ if not ultimas.endswith("</html>"):
     errores.append("El archivo no termina con </html> — posible truncado al final.")
 else:
     print("✅ Cierre HTML: correcto")
+
+# 5. Revision de lineas BORRADAS del cambio (aviso; bloquea solo si son demasiadas)
+#    Uso normal: como pre-commit revisa lo que esta en staging.
+#    Prueba sobre un commit viejo:  python3 verificar-index.py --rango <commit>^ <commit>
+import subprocess, os
+MAX_BORRADAS_SIN_PERMISO = 40  # si se borran mas, exige GP_OK_BORRADO=1 al commitear
+def _lineas_borradas():
+    if "--rango" in sys.argv:
+        i = sys.argv.index("--rango")
+        cmd = ["git", "diff", "-U0", sys.argv[i+1], sys.argv[i+2], "--", ARCHIVO]
+    else:
+        cmd = ["git", "diff", "--cached", "-U0", "--", ARCHIVO]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    except Exception as e:
+        return None
+    return [l[1:] for l in out.splitlines() if l.startswith("-") and not l.startswith("---")]
+
+borradas = _lineas_borradas()
+if borradas is None:
+    advertencias.append("No se pudo revisar las lineas borradas (git no respondio).")
+elif borradas:
+    print()
+    print("=" * 60)
+    print(f"⚠️  LINEAS BORRADAS por este cambio: {len(borradas)} — revisar que TODAS sean intencionales")
+    for l in borradas[:60]:
+        print("   - " + l.strip()[:140])
+    if len(borradas) > 60:
+        print(f"   ... y {len(borradas)-60} mas")
+    print("=" * 60)
+    if len(borradas) > MAX_BORRADAS_SIN_PERMISO and os.environ.get("GP_OK_BORRADO") != "1":
+        errores.append(f"Se borran {len(borradas)} lineas (> {MAX_BORRADAS_SIN_PERMISO}). Revisarlas y repetir con GP_OK_BORRADO=1 si son intencionales.")
+else:
+    print("✅ Lineas borradas: ninguna")
 
 # Resultado
 print()

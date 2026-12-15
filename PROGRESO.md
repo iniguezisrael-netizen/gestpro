@@ -78,9 +78,9 @@ Guardado viejo = rtdb.ref('db/<col>').set(coleccion completa desde la memoria de
 - Si algo desaparece otra vez: NO restaurar de inmediato; avisar primero para revisar rastro.
 - _chSnaps (cargador incremental): verificado, NO se perdio; 744c1eb lo movio a respaldo (fallback).
 
-### Protocolo propuesto (pendiente de confirmacion de Israel; puntos 1 y 2 primero)
-1. Pre-commit: mostrar lineas BORRADAS del diff y justificar cada una. (744c1eb borro 9 sin que nadie lo notara.)
-2. Agregar a PATRONES_FIXES de verificar-index.py: _getSegRec, _rtdbWriteCotizPorRegistro, _rtdbWriteConsigPorCampo. (Hoy hay 0 de agenda/cotizaciones/consignacion.)
+### Protocolo (puntos 1 y 2 APLICADOS el 15-dic, commit del verificador; 3-5 siguen pendientes)
+1. [APLICADO] Pre-commit: verificar-index.py lista las lineas BORRADAS del cambio; bloquea si son >40 salvo GP_OK_BORRADO=1; prueba: python3 verificar-index.py --rango <commit>^ <commit>. Mostrar lineas BORRADAS del diff y justificar cada una. (744c1eb borro 9 sin que nadie lo notara.)
+2. [APLICADO] Agregados a PATRONES_FIXES de verificar-index.py (ahora 11 patrones): _getSegRec, _rtdbWriteCotizPorRegistro, _rtdbWriteConsigPorCampo. (Hoy hay 0 de agenda/cotizaciones/consignacion.)
 3. Etiqueta git restore/AAAA-MM-DD-pre-xxx ANTES de cada cambio (no se hizo el 14-dic; solo .bak). Un cambio por despliegue; commits NO mezclados.
 4. Bitacora: logActividad existe pero NO tiene llamadas; conectarla a bajas de cotizaciones y cambios de fotos de consignacion; releer fotos tras Guardar y avisar en rojo si faltan.
 5. Proyecto Firebase de pruebas con copia de respaldos (no existe; un canal preview usa la MISMA base de produccion).
