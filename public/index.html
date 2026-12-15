@@ -9560,6 +9560,14 @@ function _vtNombreCredito(vt) {
   const emp = (vt && vt.ctEmpresa || '').trim();
   return (emp && !_EXCLUIR_CREDITO.includes(emp.toLowerCase())) ? emp : (vt && vt.cliente) || '';
 }
+function _cobNombreCredito(c) {
+  // Nombre con el que se guarda/busca el crédito de una fila de Cobranza: la EMPRESA (misma regla que _vtNombreCredito); si no hay empresa válida, el cliente.
+  const _EXCL = ['no aplica', 'particular', 'publico en general', 'público en general'];
+  const _ok = s => { s = (s || '').trim(); return (s && !_EXCL.includes(s.toLowerCase())) ? s : ''; };
+  const _vt = c.ventaId ? (db.ventas || []).find(v => String(v.id) === String(c.ventaId)) : (db.ventas || []).find(v => v.folioPedido && v.folioPedido === c.pedido);
+  const _cl = (db.clientes || []).find(cl => { const fn = (cl.nombre + (cl.apellido ? ' ' + cl.apellido : '')).trim(); return fn === c.cliente || cl.nombre === c.cliente; });
+  return _ok(_vt && _vt.ctEmpresa) || _ok(_cl && _cl.empresa) || c.cliente || '';
+}
 function vtCreditoAutorizado(vt) {
   return clienteCreditoAutorizado(_vtNombreCredito(vt)) || !!(vt && vt.creditoUnicaOcasion);
 }
@@ -17195,7 +17203,7 @@ function renderCobranza() {
           const recVencido = c.recFecha && !c.recHecho && c.recFecha < today() && !(c.recSnoozeHasta && c.recSnoozeHasta > Date.now());
           const recHoy = c.recFecha && !c.recHecho && c.recFecha === today() && !(c.recSnoozeHasta && c.recSnoozeHasta > Date.now());
           const saldo = cobranzaSaldo(c);
-          const credAutorizado = clienteCreditoAutorizado(c.cliente);
+          const credAutorizado = clienteCreditoAutorizado(_cobNombreCredito(c));
           const _cobCl = (db.clientes||[]).find(cl=>{ const fn=(cl.nombre+(cl.apellido?' '+cl.apellido:'')).trim(); return fn===c.cliente||cl.nombre===c.cliente; });
           const _cobVt = c.ventaId ? (db.ventas||[]).find(vt=>String(vt.id)===String(c.ventaId)) : (db.ventas||[]).find(vt=>vt.folioPedido && vt.folioPedido===c.pedido);
           const _cobEmp = (_cobVt && _cobVt.ctEmpresa && _cobVt.ctEmpresa!=='No aplica' ? _cobVt.ctEmpresa : '') || (_cobCl && _cobCl.empresa && _cobCl.empresa!=='No aplica' ? _cobCl.empresa : '');
@@ -17283,7 +17291,8 @@ function openCobranzaDetalle(id) {
   const c = db.cobranza.find(x => x.id === id);
   if (!c) return;
   const saldo = cobranzaSaldo(c);
-  const credAutorizado = clienteCreditoAutorizado(c.cliente);
+  const _nomCred = _cobNombreCredito(c);
+  const credAutorizado = clienteCreditoAutorizado(_nomCred);
   const canManage = can(['admin']);
   const clMod=(db.clientes||[]).find(x=>{const fn=(x.nombre+(x.apellido?' '+x.apellido:'')).trim();const nl2=(c.cliente||'').toLowerCase();return fn.toLowerCase()===nl2||x.nombre?.toLowerCase()===nl2||x.empresa?.toLowerCase()===nl2;});
   const encMod=clMod?.creditoEncargado||c.encargado||'';
@@ -17306,8 +17315,8 @@ function openCobranzaDetalle(id) {
       ${saldo>0 ? `<button class="btn btn-sm" style="background:#a855f7;color:white" onclick="closeModal();abrirDescuentoCobranza(${id})">🏷️ Descuento</button>` : ''}
       ${saldo>0 ? `<button class="btn btn-sm" style="background:#dc2626;color:white" onclick="closeModal();abrirCancelarDeudaCobranza(${id})">🚫 Cancelar deuda</button>` : ''}
       ${canManage ? `<button class="btn btn-sm btn-outline" onclick="closeModal();openCobranzaModal(${id})">✏️ Editar</button>` : ''}
-      ${can(['admin']) && !credAutorizado && !c.credito ? `<button class="btn btn-sm" style="background:#dbeafe;color:#1e40af" onclick="closeModal();_autorizarCreditoDesdeCobranza('${esc(c.cliente).replace(/'/g,"\\'")}')">🔓 Autorizar crédito permanente</button>` : ''}
-      ${can(['admin']) && credAutorizado ? `<button class="btn btn-sm" style="background:#fef3c7;color:#92400e" onclick="closeModal();revocarCreditoClienteUI('${esc(c.cliente).replace(/'/g,"\\'")}')">🚫 Revocar crédito</button>` : ''}
+      ${can(['admin']) && !credAutorizado && !c.credito ? `<button class="btn btn-sm" style="background:#dbeafe;color:#1e40af" onclick="closeModal();_autorizarCreditoDesdeCobranza('${esc(_nomCred).replace(/'/g,"\\'")}')">🔓 Autorizar crédito permanente</button>` : ''}
+      ${can(['admin']) && credAutorizado ? `<button class="btn btn-sm" style="background:#fef3c7;color:#92400e" onclick="closeModal();revocarCreditoClienteUI('${esc(_nomCred).replace(/'/g,"\\'")}')">🚫 Revocar crédito</button>` : ''}
       ${can(['admin']) ? `<button class="btn btn-sm btn-danger" onclick="closeModal();delCobranza(${id})">🗑️ Eliminar</button>` : ''}
       ${can(['admin']) ? `<button class="btn btn-sm btn-outline" style="color:#475569" onclick="closeModal();_archivarCobranza(${id})">📁 Archivar</button>` : ''}
     </div>`, [

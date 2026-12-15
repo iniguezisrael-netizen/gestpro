@@ -160,3 +160,12 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Aviso "N registro(s) de cobranza NO se guardaron: datos desactualizados" = proteccion de la Fase A (SIN_BASE_OMITIDO), no hay perdida; recargar con Ctrl+Shift+R y repetir.
 - Pendiente: confirmar en uso real (pestana admin oculta >5 min, secretaria registra movimiento, al volver debe aparecer sin recargar). `test_write` (venta de prueba de nov) reaparecio tras borrarse: sin investigar la causa. `saldo` guardado de la caja vs mostrado: sin investigar. Firestore sin cajas abiertas: sin investigar.
 - Respaldos: public/index.html.bak_20261215g, public/sw.js.bak_20261215g.
+
+## 15-dic (noche) - Candado de credito en Cobranza por empresa (SW v391)
+- Sintoma: Guillermo Navarro / Avicola La Joya tenia credito permanente (lista clientesCredito = 'avícola la joya') pero Cobranza no mostraba el candado.
+- Causa (verificada en codigo y en consola): al otorgar credito se guarda el nombre de la EMPRESA (_vtNombreCredito); Cobranza buscaba el candado con c.cliente (la persona).
+- Cambio: funcion nueva _cobNombreCredito(c) (empresa del pedido o del cliente; excluye 'No aplica', 'Particular', 'Publico en general' igual que Ventas; si no hay empresa usa el cliente). Se usa en el candado de la tabla, el detalle y los botones Autorizar/Revocar de Cobranza. La busqueda por empresa ya existia y no se toco.
+- No se toco: otorgar credito, lista clientesCredito, autorizacion remota, Directorio, Ventas.
+- Efecto: Rafa (Botanas Los Coyotes) y Jose Torres (chaparral tepa) pierden el candado hasta agregar su empresa a clientesCredito (linea de consola con las funciones de la app). Guillermo ya lo tiene.
+- Hallazgo: el boton 'Autorizar credito permanente' del detalle solo sale si la cobranza no tiene plazo (!c.credito); por eso no sirve para Rafa/Jose.
+- Pendiente: caso 'Particular' (revisar con Israel); confirmar candados tras deploy y Ctrl+Shift+R.
