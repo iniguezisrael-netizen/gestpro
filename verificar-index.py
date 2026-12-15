@@ -74,6 +74,11 @@ PATRONES_FIXES = [
     "async function _rtdbWriteConsigPorCampo",
     "await _rtdbWriteConsigPorCampo(dataObj)",
     "window._consigBorrar",
+    # Bitacora/auditoria de perdidas y relectura tras guardar (15-dic-2026)
+    "function _audit(tipo, col, regId, detalle)",
+    "function _auditVerificarRegistro(col, id)",
+    "_auditVerificarRegistro('consignacion', obj.id)",
+    "_auditVerificarRegistro('cotizaciones', obj.id)",
 ]
 
 errores = []

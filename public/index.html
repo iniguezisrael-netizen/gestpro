@@ -1882,6 +1882,80 @@ async function _cargarFacturasPeriodo(anio, mes) {
   if (currentPage === 'facturas') filtrarFacturas(false);
 }
 
+// ── AUDITORÍA DE PÉRDIDAS (15-dic-2026) ─────────────────────────────────────────────────
+// Deja rastro en Firestore (colección 'bitacora'; la lee solo el admin) de: bajas explícitas,
+// registros que este equipo ya NO tiene en memoria, cambios en la cantidad de fotos, fotos base64
+// descartadas y registros que no están en el servidor después de guardar. NUNCA debe romper un guardado.
+// (logActividad no sirve: usa window.session y window._firestoreDb, que no existen.)
+function _auditEquipo() {
+  try { let d = localStorage.getItem('gp_equipo_id'); if (!d) { d = 'eq' + Math.random().toString(36).slice(2, 8); localStorage.setItem('gp_equipo_id', d); } return d; } catch(e) { return 'eq-sin-id'; }
+}
+function _auditResumen(x) {
+  try {
+    const o = (typeof x === 'string') ? JSON.parse(x) : x;
+    if (!o || typeof o !== 'object') return '';
+    return ['folio','producto','ctNombre','ctApellido','total','estado'].filter(k => o[k] != null && o[k] !== '').map(k => k + ':' + String(o[k]).slice(0, 40)).join(' ');
+  } catch(e) { return ''; }
+}
+function _auditUnaVez(clave) {
+  window._auditVisto = window._auditVisto || new Set();
+  if (window._auditVisto.has(clave) || window._auditVisto.size > 60) return false;
+  window._auditVisto.add(clave); return true;
+}
+function _audit(tipo, col, regId, detalle) {
+  try {
+    const s = (typeof session !== 'undefined' && session) ? session : {};
+    const ts = Date.now();
+    const e = { tipo: 'AUDIT:' + tipo, col: String(col), regId: String(regId), detalle: String(detalle || '').slice(0, 400),
+      ts: ts, fechaISO: new Date(ts).toISOString(), usuario: String(s.nombre || s.user || ''), rol: String(s.rol || ''),
+      equipo: _auditEquipo(), nav: String(navigator.userAgent || '').slice(0, 100), enLinea: navigator.onLine !== false };
+    console.warn('[auditoria]', e.tipo, e.col, e.regId, e.detalle);
+    if (typeof firestore !== 'undefined' && firestore) {
+      firestore.collection('bitacora').doc('aud_' + ts + '_' + Math.random().toString(36).slice(2, 6)).set(e).catch(() => {});
+    }
+  } catch(err) {}
+}
+// Releer del servidor un registro recién guardado (a los 6 s, 1 min y 5 min). Si falta, o le faltan
+// fotos que este equipo sí tiene: avisa en rojo, deja rastro y lo vuelve a escribir desde ESTE equipo.
+// Las fotos se completan por UNIÓN (nunca quita las que otro equipo haya agregado).
+function _auditVerificarRegistro(col, id) {
+  [6000, 60000, 300000].forEach(ms => setTimeout(async () => {
+    try {
+      if (!rtdb || navigator.onLine === false) return;
+      const sid_ = String(id);
+      const enMem = (db[col] || []).find(x => String(x.id) === sid_);
+      if (!enMem) return;                                   // ya no está en este equipo: no hay nada que verificar
+      const marcas = col === 'cotizaciones' ? window._czBorrar : window._consigBorrar;
+      if (marcas && marcas.has && marcas.has(sid_)) return;  // baja explícita en curso
+      const srv = (await rtdb.ref('db/' + col + '/' + sid_).once('value')).val();
+      const bump = () => {
+        rtdb.ref('db/_ver_ids/' + col + '/' + sid_).set(Date.now()).catch(() => {});
+        rtdb.ref('db/_ver/' + col).set(Date.now()).catch(() => {});
+      };
+      if (!srv) {
+        _audit('NO_ESTA_EN_SERVIDOR', col, id, 'a los ' + (ms / 1000) + ' s de guardar ya no estaba en el servidor. ' + _auditResumen(enMem));
+        try { _toast('⚠️ Un registro recién guardado (' + col + ') NO está en el servidor. Se está volviendo a guardar.', 'error', 12000); } catch(e) {}
+        const lim = JSON.parse(JSON.stringify(enMem));
+        if (Array.isArray(lim.fotos)) lim.fotos = lim.fotos.filter(f => f && !String(f).startsWith('data:'));
+        await rtdb.ref('db/' + col + '/' + sid_).set(lim);
+        bump();
+        return;
+      }
+      if (Array.isArray(enMem.fotos) && enMem.fotos.length) {
+        const esp = enMem.fotos.filter(f => f && !String(f).startsWith('data:'));
+        const sf = srv.fotos ? Object.values(srv.fotos) : [];
+        const faltan = esp.filter(f => !sf.includes(f));
+        if (faltan.length) {
+          _audit('FOTOS_NO_QUEDARON', col, id, faltan.length + ' de ' + esp.length + ' fotos no estaban en el servidor a los ' + (ms / 1000) + ' s (el servidor tenía ' + sf.length + '). ' + _auditResumen(enMem));
+          try { _toast('⚠️ Las fotos de «' + (enMem.producto || id) + '» NO quedaron guardadas. Se están volviendo a guardar.', 'error', 12000); } catch(e) {}
+          await rtdb.ref('db/' + col + '/' + sid_ + '/fotos').set(sf.concat(faltan));
+          bump();
+        }
+      }
+    } catch(e) { console.warn('[auditoria] verificar', col, id, e); }
+  }, ms));
+}
+
 // Cotizaciones: escritura POR REGISTRO. Solo manda lo que cambió y NUNCA borra por ausencia
 // (una pantalla que perdió un registro de memoria ya no lo borra del servidor).
 // Solo se borra lo que las pantallas de eliminar marcaron en window._czBorrar.
@@ -1897,8 +1971,15 @@ async function _rtdbWriteCotizPorRegistro(dataObj) {
   });
   const pedidos = Array.from(window._czBorrar || []).map(String);
   pedidos.forEach(k => { if (!dataObj[k]) { up[k] = null; delete nuevoPrev[k]; borrados.push(k); } });
+  try {
+    if (prev) Object.keys(prev).forEach(k => {
+      if (!dataObj[k] && !pedidos.includes(k) && _auditUnaVez('aus:' + col + ':' + k))
+        _audit('AUSENTE_EN_MEMORIA', col, k, 'el servidor lo tenía y este equipo ya no lo tiene en memoria; NO se borró. ' + _auditResumen(prev[k]));
+    });
+  } catch(e) {}
   if (!Object.keys(up).length) return;
   await rtdb.ref('db/' + col).update(up);
+  try { borrados.forEach(k => _audit('BAJA', col, k, 'baja explícita. ' + _auditResumen(prev && prev[k]))); } catch(e) {}
   pedidos.forEach(k => { try { window._czBorrar.delete(k); } catch(e) {} });
   const _verUp = {};
   cambiados.forEach(k => { _verUp[k] = Date.now(); });
@@ -1923,7 +2004,8 @@ async function _rtdbWriteConsigPorCampo(dataObj) {
     nuevoPrev[k] = js; cambiados.push(k);
     let po = null;
     if (prev && prev[k]) { try { po = JSON.parse(prev[k]); } catch(e) {} }
-    if (!po || typeof po !== 'object') { up[k] = cur; return; }   // registro nuevo / sin base: completo
+    if (!po || typeof po !== 'object') { try { _audit('SIN_BASE', col, k, 'se escribe completo (sin base). fotos:' + ((cur && cur.fotos) || []).length + ' ' + _auditResumen(cur)); } catch(e) {} up[k] = cur; return; }   // registro nuevo / sin base: completo
+    try { const n0 = Array.isArray(po.fotos) ? po.fotos.length : 0, n1 = Array.isArray(cur.fotos) ? cur.fotos.length : 0; if (n0 !== n1) _audit(n1 < n0 ? 'FOTOS_BAJAN' : 'FOTOS_SUBEN', col, k, 'este equipo escribe fotos ' + n0 + ' -> ' + n1 + '. ' + _auditResumen(cur)); } catch(e) {}
     const campos = {}; let seguro = true;
     Object.keys(cur).forEach(f => { if (MALO.test(f)) seguro = false; else if (JSON.stringify(cur[f]) !== JSON.stringify(po[f])) campos[f] = cur[f]; });
     Object.keys(po).forEach(f => { if (MALO.test(f)) seguro = false; else if (!(f in cur)) campos[f] = null; });
@@ -1932,8 +2014,15 @@ async function _rtdbWriteConsigPorCampo(dataObj) {
   });
   const pedidos = Array.from(window._consigBorrar || []).map(String);
   pedidos.forEach(k => { if (!dataObj[k]) { up[k] = null; delete nuevoPrev[k]; borrados.push(k); } });
+  try {
+    if (prev) Object.keys(prev).forEach(k => {
+      if (!dataObj[k] && !pedidos.includes(k) && _auditUnaVez('aus:' + col + ':' + k))
+        _audit('AUSENTE_EN_MEMORIA', col, k, 'el servidor lo tenía y este equipo ya no lo tiene en memoria; NO se borró. ' + _auditResumen(prev[k]));
+    });
+  } catch(e) {}
   if (!Object.keys(up).length) { window._rtdbPrevData[col] = nuevoPrev; return; }
   await rtdb.ref('db/' + col).update(up);
+  try { borrados.forEach(k => _audit('BAJA', col, k, 'baja explícita. ' + _auditResumen(prev && prev[k]))); } catch(e) {}
   pedidos.forEach(k => { try { window._consigBorrar.delete(k); } catch(e) {} });
   const _verUp = {};
   cambiados.forEach(k => { _verUp[k] = Date.now(); });
@@ -1960,6 +2049,9 @@ async function _rtdbWriteCollection(colName, arr) {
     const clean = (arr || []).map(item => {
       if (!item || !item.fotos) return item;
       const fotasOk = item.fotos.filter(f => f && !f.startsWith('data:'));
+      if (fotasOk.length !== item.fotos.length && (colName === 'consignacion' || colName === 'cotizaciones')) {
+        try { if (_auditUnaVez('b64:' + colName + ':' + item.id + ':' + (item.fotos.length - fotasOk.length))) _audit('FOTOS_BASE64_DESCARTADAS', colName, item.id, (item.fotos.length - fotasOk.length) + ' foto(s) base64 no se guardan en RTDB. ' + _auditResumen(item)); } catch(e) {}
+      }
       return fotasOk.length === item.fotos.length ? item : { ...item, fotos: fotasOk };
     });
     // Fix 12: productos.cantidad — no pisar con estado stale de otro dispositivo.
@@ -2881,6 +2973,7 @@ function _startRTDBListenerForCol(colName) {
   const childRemovedHandler = snap => {
     const item = snap.val();
     const removedId = (item && item.id != null) ? String(item.id) : snap.key;
+    try { if (colName === 'cotizaciones' || colName === 'consignacion') _audit('REMOVIDO_EN_SERVIDOR', colName, removedId, 'este equipo recibió child_removed (se borró del servidor; incluye bajas propias). ' + _auditResumen(item)); } catch(e) {}
     const colTombstones = _fsTombstones[colName] || {};
     if (colTombstones[removedId]) return;
     db[colName] = (db[colName] || []).filter(x => String(x.id) !== removedId);
@@ -5863,6 +5956,7 @@ function saveConsig(id) {
     saveDb('catConsig');
   }
   saveDb('consignacion'); closeModal(); renderConsignacion();
+  try { _auditVerificarRegistro('consignacion', obj.id); } catch(e) {}
 }
 
 // ── Helpers categorías consignación ─────────────────────────────────
@@ -12600,6 +12694,7 @@ function saveCotiz(id) {
   window._ownWriteUntilByCol['cotizaciones'] = Date.now() + 6000;
   try { save('gp_cotizaciones', db.cotizaciones); } catch(e) {}
   _rtdbWriteCollection('cotizaciones', db.cotizaciones).catch(e => console.warn('[rtdb-write] cotizacion', e));
+  try { _auditVerificarRegistro('cotizaciones', obj.id); } catch(e) {}
   if (firestore) {
     if (!window._ownWriteUntilByCol) window._ownWriteUntilByCol = {};
     window._ownWriteUntilByCol['cotizaciones'] = Date.now() + 6000;
