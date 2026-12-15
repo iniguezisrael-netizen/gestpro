@@ -140,3 +140,12 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Recordatorio programado: jueves 18-dic 12:00 (revisar bitacora de la Fase A, decidir Fase B/C, ancho de banda RTDB, gp_dev_no_sync).
 - Proteger VENTAS por campo ya esta en Fase A; falta verificarlo en pantalla real. Fase B (listas pagos/items) y C sin decidir.
 - Israel debe probar Cobranza > Creditos (scroll al editar y buscador con acentos) y comunicar el resultado.
+
+### 15-dic (noche) - Revocar credito no se guardaba (commit 0447fac, DESPLEGADO, SW v389)
+- Sintoma: los clientes revocados en Credito y cobranza > Creditos volvian a aparecer al recargar (3 o 4 de ayer y "jesus guerra" hoy).
+- Causa: `revocarCreditoClienteUI` (L17381) solo hacia `saveDb('cobranza')`; la lista `db.clientesCredito` se cambiaba en memoria pero no se guardaba en local, Firestore ni RTDB. Presente desde el primer commit del repo; no tiene relacion con la Fase A.
+- Arreglo: usa el mismo guardado que Autorizar: `save('gp_clientesCredito', ...)` + `fsWriteCollection('clientesCredito', ...)` (escribe RTDB, sube `_ver` y escribe Firestore). Cubre tambien el boton "Revocar credito" del modal de la venta (misma funcion).
+- Comprobado en codigo: solo Autorizar y Revocar escriben esa lista; `saveDb()` sin argumentos no se usa en ningun lado; respaldos y exportaciones solo la leen.
+- Limite conocido: un equipo con la lista vieja en memoria que autorice un credito sube su lista vieja (como Autorizar siempre). Recargar con Ctrl+Shift+R los equipos abiertos tras cada deploy.
+- Pendiente: Israel revoca a "jesus guerra" a mano y confirma que no vuelve tras recargar. Los otros 3 o 4 de ayer no se identificaron (la revocacion nunca se guardo, no hay rastro); se revocan cuando se vean.
+- Respaldo del index antes de este cambio: public/index.html.bak_20261215f.
