@@ -1977,7 +1977,7 @@ function _auditVerificarRegistro(col, id) {
 // última versión que vio del servidor, y NUNCA borra un registro por no tenerlo en memoria.
 // Un registro solo se borra si una pantalla de eliminar lo marcó con _marcarBaja(col, id).
 // ════════════════════════════════════════════════════════════════════════════
-const _GEN_COLS = ['cotizaciones', 'consignacion', 'ventas', 'clientes', 'cobranza', 'reparaciones', 'produccion', 'vehiculos', 'agenda', 'recordatoriosPersonales'];
+const _GEN_COLS = ['cotizaciones', 'consignacion', 'ventas', 'clientes', 'cobranza', 'reparaciones', 'produccion', 'vehiculos', 'agenda']; // recordatoriosPersonales fuera: es colección estática sin listener, nunca tiene versión base (daba aviso falso en cada guardado)
 // Forma canónica para comparar: ignora el orden de llaves y trata null/undefined/[]/{} como vacío.
 function _gcanon(v) {
   if (v === undefined || v === null) return 'null';

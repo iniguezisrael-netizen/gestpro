@@ -183,3 +183,10 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - _responderAutorizacion (panel) y _responderDesdeModal (aviso en el pedido): solo APROBAR pide la contrasena admin; RECHAZAR no. Rechazar sigue registrando respondidoPor/respondidoEn.
 - No se toco: aprobar, crear solicitudes, regla de credito permanente (v392).
 - Pendiente: recargar equipos con Ctrl+Shift+R; 'jesus guerra' sigue en clientesCredito.
+
+## 15-dic (noche) - Aviso falso de 'recordatoriosPersonales NO se guardaron' (SW v394)
+- Sintoma: al posponer un recordatorio del popup salia '21 registro(s) de recordatoriosPersonales NO se guardaron'. El cambio SI quedo (el boton hace ademas un update directo a Firestore).
+- Causa (verificada en codigo): recordatoriosPersonales estaba en _GEN_COLS (Fase A, escritura por campo con version base) pero es coleccion ESTATICA (FS_STATIC_COLS): una sola lectura de Firestore, sin listener RTDB y fuera de FS_COL_KEYS, asi que nunca se siembra su base. Cada guardado la marcaba como 'sin base' y omitia el registro en RTDB.
+- Cambio: se quita 'recordatoriosPersonales' de _GEN_COLS (1 linea). Vuelve a guardarse como antes de la Fase A. Nada mas.
+- Por verificar (NO tocado): 'vehiculos' tambien es estatica y esta en _GEN_COLS; su base solo se siembra al descargar datos nuevos. Podria dar un aviso parecido. Revisar el miercoles junto con la bitacora.
+- Pendiente: Ctrl+Shift+R en los equipos para tomar v394.
