@@ -79,6 +79,12 @@ PATRONES_FIXES = [
     "function _auditVerificarRegistro(col, id)",
     "_auditVerificarRegistro('consignacion', obj.id)",
     "_auditVerificarRegistro('cotizaciones', obj.id)",
+    "async function _rtdbWriteCampoGenerico(col, dataObj, bajasSet)",
+    "await _rtdbWriteCampoGenerico(colName, dataObj, _bajasDe(colName))",
+    "function _marcarBaja(col, id)",
+    "function _baseSembrar(col, item)",
+    "_marcarBaja('ventas', id);",
+    "_auditVerificarRegistro('ventas', vt.id)",
 ]
 
 errores = []

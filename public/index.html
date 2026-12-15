@@ -1523,6 +1523,7 @@ async function fsReadCollection(colName) {
 // Eliminar un registro en Firestore
 // Array cols: transacción que filtra el array; Resto: borra documento individual
 async function fsDeleteFromCollection(colName, id) {
+  _marcarBaja(colName, id);
   if (!firestore) return;
   try {
     if (FS_ARRAY_COLS.includes(colName)) {
@@ -1925,7 +1926,7 @@ function _auditVerificarRegistro(col, id) {
       const sid_ = String(id);
       const enMem = (db[col] || []).find(x => String(x.id) === sid_);
       if (!enMem) return;                                   // ya no está en este equipo: no hay nada que verificar
-      const marcas = col === 'cotizaciones' ? window._czBorrar : window._consigBorrar;
+      const marcas = _bajasDe(col);
       if (marcas && marcas.has && marcas.has(sid_)) return;  // baja explícita en curso
       const srv = (await rtdb.ref('db/' + col + '/' + sid_).once('value')).val();
       const bump = () => {
@@ -1952,83 +1953,166 @@ function _auditVerificarRegistro(col, id) {
           bump();
         }
       }
+      if (col === 'ventas' && Array.isArray(enMem.pagos) && enMem.pagos.length) {
+        const _pk = x => [x.fecha, x.hora, x.monto, x.formaPago].join('|');
+        const sp = srv.pagos ? Object.values(srv.pagos) : [];
+        const llaves = new Set(sp.map(_pk));
+        const faltanP = enMem.pagos.filter(x => x && !llaves.has(_pk(x)));
+        if (faltanP.length) {
+          _audit('PAGOS_NO_QUEDARON', col, id, faltanP.length + ' de ' + enMem.pagos.length + ' pagos no estaban en el servidor a los ' + (ms / 1000) + ' s (el servidor tenía ' + sp.length + '). ' + _auditResumen(enMem));
+          try { _toast('⚠️ Un pago del pedido ' + (enMem.folioPedido || id) + ' NO quedó guardado. Se está volviendo a guardar.', 'error', 12000); } catch(e) {}
+          const uni = _gclean(sp.concat(faltanP));
+          const tot = uni.reduce((a, x) => a + (x.monto || 0), 0);
+          await rtdb.ref('db/' + col + '/' + sid_).update({ pagos: uni, anticipo: round2(tot), saldo: round2(Math.max(0, (enMem.total || 0) - tot)) });
+          bump();
+        }
+      }
     } catch(e) { console.warn('[auditoria] verificar', col, id, e); }
   }, ms));
 }
 
-// Cotizaciones: escritura POR REGISTRO. Solo manda lo que cambió y NUNCA borra por ausencia
-// (una pantalla que perdió un registro de memoria ya no lo borra del servidor).
-// Solo se borra lo que las pantallas de eliminar marcaron en window._czBorrar.
-async function _rtdbWriteCotizPorRegistro(dataObj) {
-  const col = 'cotizaciones';
-  window._rtdbPrevData = window._rtdbPrevData || {};
-  const prev = window._rtdbPrevData[col] || null;
-  const nuevoPrev = Object.assign({}, prev || {});
-  const up = {}, cambiados = [], borrados = [];
-  Object.keys(dataObj).forEach(k => {
-    const js = JSON.stringify(dataObj[k]);
-    if (!prev || prev[k] !== js) { up[k] = dataObj[k]; nuevoPrev[k] = js; cambiados.push(k); }
-  });
-  const pedidos = Array.from(window._czBorrar || []).map(String);
-  pedidos.forEach(k => { if (!dataObj[k]) { up[k] = null; delete nuevoPrev[k]; borrados.push(k); } });
-  try {
-    if (prev) Object.keys(prev).forEach(k => {
-      if (!dataObj[k] && !pedidos.includes(k) && _auditUnaVez('aus:' + col + ':' + k))
-        _audit('AUSENTE_EN_MEMORIA', col, k, 'el servidor lo tenía y este equipo ya no lo tiene en memoria; NO se borró. ' + _auditResumen(prev[k]));
-    });
-  } catch(e) {}
-  if (!Object.keys(up).length) return;
-  await rtdb.ref('db/' + col).update(up);
-  try { borrados.forEach(k => _audit('BAJA', col, k, 'baja explícita. ' + _auditResumen(prev && prev[k]))); } catch(e) {}
-  pedidos.forEach(k => { try { window._czBorrar.delete(k); } catch(e) {} });
-  const _verUp = {};
-  cambiados.forEach(k => { _verUp[k] = Date.now(); });
-  borrados.forEach(k => { _verUp[k] = -1; });
-  rtdb.ref('db/_ver_ids/' + col).update(_verUp).catch(() => {});
-  window._rtdbPrevData[col] = nuevoPrev;
+// ════════════════════════════════════════════════════════════════════════════
+// ESCRITURA POR CAMPO (Fase A). Colecciones donde un equipo con datos viejos YA NO puede pisar
+// ni borrar lo que no tocó: solo manda los campos que cambiaron en ESTE equipo respecto a la
+// última versión que vio del servidor, y NUNCA borra un registro por no tenerlo en memoria.
+// Un registro solo se borra si una pantalla de eliminar lo marcó con _marcarBaja(col, id).
+// ════════════════════════════════════════════════════════════════════════════
+const _GEN_COLS = ['cotizaciones', 'consignacion', 'ventas', 'clientes', 'cobranza', 'reparaciones', 'produccion', 'vehiculos', 'agenda', 'recordatoriosPersonales'];
+// Forma canónica para comparar: ignora el orden de llaves y trata null/undefined/[]/{} como vacío.
+function _gcanon(v) {
+  if (v === undefined || v === null) return 'null';
+  if (Array.isArray(v)) { if (!v.length) return 'null'; return '[' + v.map(_gcanon).join(',') + ']'; }
+  if (typeof v === 'object') {
+    const ks = Object.keys(v).filter(k => _gcanon(v[k]) !== 'null').sort();
+    if (!ks.length) return 'null';
+    return '{' + ks.map(k => JSON.stringify(k) + ':' + _gcanon(v[k])).join(',') + '}';
+  }
+  return JSON.stringify(v);
 }
-
-// Consignación: escritura POR CAMPO. Solo manda los campos que cambiaron en ESTE dispositivo,
-// así una pantalla con datos viejos ya no borra fotos (ni nada) que no tocó, y NUNCA borra por
-// ausencia: solo se elimina lo marcado en window._consigBorrar (delConsig).
-async function _rtdbWriteConsigPorCampo(dataObj) {
-  const col = 'consignacion';
+// Quita undefined/funciones (un solo undefined hace que RTDB rechace TODO el update).
+function _gclean(v) { try { const s = JSON.stringify(v); return s === undefined ? null : JSON.parse(s); } catch (e) { return null; } }
+function _gsinB64(o) {
+  if (!o || !Array.isArray(o.fotos)) return o;
+  const f = o.fotos.filter(x => x && !String(x).startsWith('data:'));
+  return f.length === o.fotos.length ? o : Object.assign({}, o, { fotos: f });
+}
+function _bajasDe(col) {
+  if (col === 'cotizaciones') return (window._czBorrar = window._czBorrar || new Set());
+  if (col === 'consignacion') return (window._consigBorrar = window._consigBorrar || new Set());
+  window._bajasExp = window._bajasExp || {};
+  return (window._bajasExp[col] = window._bajasExp[col] || new Set());
+}
+function _marcarBaja(col, id) { try { if (id != null) _bajasDe(col).add(String(id)); } catch (e) {} }
+function _baseSet(col, id, js) {
+  try {
+    if (!_GEN_COLS.includes(col) || id == null) return;
+    window._rtdbPrevData = window._rtdbPrevData || {};
+    (window._rtdbPrevData[col] = window._rtdbPrevData[col] || {})[String(id)] = js;
+  } catch (e) {}
+}
+function _baseBorrar(col, id) { try { const p = window._rtdbPrevData && window._rtdbPrevData[col]; if (p) delete p[String(id)]; } catch (e) {} }
+// Si este equipo aún no tiene "versión base" de un registro y lo que tiene en memoria es idéntico a lo
+// que hay en el servidor, esa es su base. Si no es idéntico, NO hay base (y no se escribirá encima).
+function _baseSembrar(col, item) {
+  try {
+    if (!_GEN_COLS.includes(col) || !item || typeof item !== 'object' || item.id == null) return;
+    const p = window._rtdbPrevData && window._rtdbPrevData[col];
+    if (p && p[String(item.id)]) return;
+    const mem = (db[col] || []).find(x => String(x.id) === String(item.id));
+    if (mem && _gcanon(_gsinB64(mem)) === _gcanon(item)) _baseSet(col, item.id, JSON.stringify(item));
+  } catch (e) {}
+}
+async function _rtdbWriteCampoGenerico(col, dataObj, bajasSet) {
   window._rtdbPrevData = window._rtdbPrevData || {};
-  const prev = window._rtdbPrevData[col] || null;
-  const nuevoPrev = Object.assign({}, prev || {});
-  const up = {}, cambiados = [], borrados = [];
+  const prev = window._rtdbPrevData[col] || {};
+  const nuevoPrev = Object.assign({}, prev);
+  const up = {}, pend = {}, borrados = [], sinBase = [];
   const MALO = /[.$#\[\]\/]/;
   Object.keys(dataObj).forEach(k => {
     const cur = dataObj[k]; const js = JSON.stringify(cur);
-    if (prev && prev[k] === js) return;
-    nuevoPrev[k] = js; cambiados.push(k);
+    if (prev[k] === js) return;
     let po = null;
-    if (prev && prev[k]) { try { po = JSON.parse(prev[k]); } catch(e) {} }
-    if (!po || typeof po !== 'object') { try { _audit('SIN_BASE', col, k, 'se escribe completo (sin base). fotos:' + ((cur && cur.fotos) || []).length + ' ' + _auditResumen(cur)); } catch(e) {} up[k] = cur; return; }   // registro nuevo / sin base: completo
-    try { const n0 = Array.isArray(po.fotos) ? po.fotos.length : 0, n1 = Array.isArray(cur.fotos) ? cur.fotos.length : 0; if (n0 !== n1) _audit(n1 < n0 ? 'FOTOS_BAJAN' : 'FOTOS_SUBEN', col, k, 'este equipo escribe fotos ' + n0 + ' -> ' + n1 + '. ' + _auditResumen(cur)); } catch(e) {}
+    if (prev[k]) { try { po = JSON.parse(prev[k]); } catch (e) {} }
+    if (!po || typeof po !== 'object') { sinBase.push(k); return; }
+    if (_gcanon(po) === _gcanon(cur)) { nuevoPrev[k] = js; return; }
     const campos = {}; let seguro = true;
-    Object.keys(cur).forEach(f => { if (MALO.test(f)) seguro = false; else if (JSON.stringify(cur[f]) !== JSON.stringify(po[f])) campos[f] = cur[f]; });
-    Object.keys(po).forEach(f => { if (MALO.test(f)) seguro = false; else if (!(f in cur)) campos[f] = null; });
-    if (!seguro) { up[k] = cur; return; }
+    Object.keys(cur).forEach(f => { if (MALO.test(f)) seguro = false; else if (_gcanon(cur[f]) !== _gcanon(po[f])) campos[f] = (_gcanon(cur[f]) === 'null') ? null : _gclean(cur[f]); });
+    Object.keys(po).forEach(f => { if (MALO.test(f)) seguro = false; else if (!(f in cur) && _gcanon(po[f]) !== 'null') campos[f] = null; });
+    try {
+      Object.keys(campos).forEach(f => {
+        const n0 = Array.isArray(po[f]) ? po[f].length : 0, n1 = Array.isArray(cur[f]) ? cur[f].length : 0;
+        if (f === 'fotos' && n0 !== n1) _audit(n1 < n0 ? 'FOTOS_BAJAN' : 'FOTOS_SUBEN', col, k, 'este equipo cambia las fotos de ' + n0 + ' -> ' + n1 + '. ' + _auditResumen(cur));
+        else if (f !== 'fotos' && Array.isArray(po[f]) && n1 < n0) _audit(f === 'pagos' ? 'PAGOS_BAJAN' : 'LISTA_ENCOGE', col, k, 'este equipo manda «' + f + '» de ' + n0 + ' -> ' + n1 + '. ' + _auditResumen(cur));
+      });
+    } catch (e) {}
+    pend[k] = js;
+    if (!seguro) { up[k] = _gclean(cur); return; }
     Object.keys(campos).forEach(f => { up[k + '/' + f] = campos[f]; });
   });
-  const pedidos = Array.from(window._consigBorrar || []).map(String);
-  pedidos.forEach(k => { if (!dataObj[k]) { up[k] = null; delete nuevoPrev[k]; borrados.push(k); } });
+  // Registros sin versión base: solo se escriben completos si NO existen en el servidor (registro nuevo).
+  const omitidos = [];
+  if (sinBase.length) {
+    if (sinBase.length > 200) { sinBase.forEach(k => omitidos.push(k)); }
+    else {
+      for (let i = 0; i < sinBase.length; i += 25) {
+        await Promise.all(sinBase.slice(i, i + 25).map(async k => {
+          try {
+            const s = await Promise.race([rtdb.ref('db/' + col + '/' + k).once('value'), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]);
+            if (s.val() == null) { up[k] = _gclean(dataObj[k]); pend[k] = JSON.stringify(dataObj[k]); }
+            else omitidos.push(k);
+          } catch (e) { omitidos.push(k); }
+        }));
+      }
+    }
+  }
+  if (omitidos.length) {
+    try { omitidos.forEach(k => { if (_auditUnaVez('sbo:' + col + ':' + k)) _audit('SIN_BASE_OMITIDO', col, k, 'este equipo tiene el registro pero no la versión del servidor; NO se escribió para no pisar datos. ' + _auditResumen(dataObj[k])); }); } catch (e) {}
+    const _t = Date.now();
+    if (!window._avisoSinBaseTs || _t - window._avisoSinBaseTs > 30000) {
+      window._avisoSinBaseTs = _t;
+      try { _toast('⚠️ ' + omitidos.length + ' registro(s) de «' + col + '» NO se guardaron: este equipo tiene datos desactualizados. Recarga con Ctrl+Shift+R y repite el cambio.', 'error', 15000); } catch (e) {}
+    }
+  }
+  const pedidos = bajasSet ? Array.from(bajasSet).map(String) : [];
+  pedidos.forEach(k => { if (!dataObj[k]) { up[k] = null; borrados.push(k); } });
   try {
-    if (prev) Object.keys(prev).forEach(k => {
+    Object.keys(prev).forEach(k => {
       if (!dataObj[k] && !pedidos.includes(k) && _auditUnaVez('aus:' + col + ':' + k))
         _audit('AUSENTE_EN_MEMORIA', col, k, 'el servidor lo tenía y este equipo ya no lo tiene en memoria; NO se borró. ' + _auditResumen(prev[k]));
     });
-  } catch(e) {}
-  if (!Object.keys(up).length) { window._rtdbPrevData[col] = nuevoPrev; return; }
-  await rtdb.ref('db/' + col).update(up);
-  try { borrados.forEach(k => _audit('BAJA', col, k, 'baja explícita. ' + _auditResumen(prev && prev[k]))); } catch(e) {}
-  pedidos.forEach(k => { try { window._consigBorrar.delete(k); } catch(e) {} });
+  } catch (e) {}
+  const rutas = Object.keys(up);
+  if (!rutas.length) { window._rtdbPrevData[col] = nuevoPrev; return; }
+  const fallidos = new Set();
+  try { await rtdb.ref('db/' + col).update(up); }
+  catch (e) {
+    console.warn('[rtdb-write] update falló, se reintenta por registro:', col, e);
+    const porReg = {};
+    rutas.forEach(p => { const id = p.split('/')[0]; (porReg[id] = porReg[id] || {})[p] = up[p]; });
+    for (const id of Object.keys(porReg)) {
+      try { await rtdb.ref('db/' + col).update(porReg[id]); }
+      catch (e2) { fallidos.add(id); try { _audit('ESCRITURA_FALLIDA', col, id, String((e2 && e2.message) || e2).slice(0, 160)); } catch (_) {} }
+    }
+    if (fallidos.size) { try { _toast('⚠️ No se pudo guardar ' + fallidos.size + ' registro(s) de «' + col + '». Revisa tu conexión y repite el cambio.', 'error', 15000); } catch (e3) {} }
+  }
   const _verUp = {};
-  cambiados.forEach(k => { _verUp[k] = Date.now(); });
-  borrados.forEach(k => { _verUp[k] = -1; });
-  rtdb.ref('db/_ver_ids/' + col).update(_verUp).catch(() => {});
+  Object.keys(pend).forEach(k => { if (!fallidos.has(k)) { nuevoPrev[k] = pend[k]; _verUp[k] = Date.now(); } });
+  borrados.forEach(k => {
+    if (fallidos.has(k)) return;
+    delete nuevoPrev[k]; _verUp[k] = -1;
+    try { _audit('BAJA', col, k, 'baja explícita. ' + _auditResumen(prev[k])); } catch (e) {}
+    try { bajasSet.delete(k); } catch (e) {}
+  });
+  if (Object.keys(_verUp).length) rtdb.ref('db/_ver_ids/' + col).update(_verUp).catch(() => {});
   window._rtdbPrevData[col] = nuevoPrev;
+}
+
+// Cotizaciones y consignación: mismas funciones de siempre, ahora delegan en el escritor por campo.
+async function _rtdbWriteCotizPorRegistro(dataObj) {
+  return _rtdbWriteCampoGenerico('cotizaciones', dataObj, _bajasDe('cotizaciones'));
+}
+async function _rtdbWriteConsigPorCampo(dataObj) {
+  return _rtdbWriteCampoGenerico('consignacion', dataObj, _bajasDe('consignacion'));
 }
 
 async function _rtdbWriteCollection(colName, arr) {
@@ -2093,6 +2177,8 @@ async function _rtdbWriteCollection(colName, arr) {
         await _rtdbWriteCotizPorRegistro(dataObj);
       } else if (colName === 'consignacion') {
         await _rtdbWriteConsigPorCampo(dataObj);
+      } else if (_GEN_COLS.includes(colName)) {
+        await _rtdbWriteCampoGenerico(colName, dataObj, _bajasDe(colName));
       } else {
       await rtdb.ref('db/' + colName).set(dataObj);
       // [_ver_ids] Detectar registros que cambiaron/eliminaron y escribir timestamps
@@ -2168,6 +2254,7 @@ async function _rtdbDeleteFromCollection(colName, id) {
       return;
     }
     await rtdb.ref('db/' + colName + '/' + String(id)).remove();
+    _baseBorrar(colName, id);
     // [_ver_ids] Tombstone — notificar a otros usuarios que este registro fue eliminado
     rtdb.ref('db/_ver_ids/' + colName + '/' + String(id)).set(-1).catch(() => {});
   } catch(e) { console.warn('[rtdb-delete]', colName, id, e); }
@@ -2965,14 +3052,17 @@ function _startRTDBListenerForCol(colName) {
     if (Date.now() < (window._ownWriteUntilByCol?.[colName] || window._ownWriteUntil || 0)) return;
     const item = snap.val();
     if (!item || typeof item !== 'object' || item.id == null) return;
+    const _rawJs = JSON.stringify(item);
     const r = _mergeOne(item);
     if (!r) return;
     _applyItem(r);
+    _baseSet(colName, item.id, _rawJs);
   };
 
   const childRemovedHandler = snap => {
     const item = snap.val();
     const removedId = (item && item.id != null) ? String(item.id) : snap.key;
+    _baseBorrar(colName, removedId);
     try { if (colName === 'cotizaciones' || colName === 'consignacion') _audit('REMOVIDO_EN_SERVIDOR', colName, removedId, 'este equipo recibió child_removed (se borró del servidor; incluye bajas propias). ' + _auditResumen(item)); } catch(e) {}
     const colTombstones = _fsTombstones[colName] || {};
     if (colTombstones[removedId]) return;
@@ -2992,17 +3082,21 @@ function _startRTDBListenerForCol(colName) {
         window._serverSnapshot = window._serverSnapshot || {};
         window._serverSnapshot[colName] = window._serverSnapshot[colName] || {};
         try { window._serverSnapshot[colName][String(item.id)] = JSON.parse(JSON.stringify(item)); } catch(e) {}
+        _baseSembrar(colName, item);
       }
       return;
     }
     // Después de la ventana: nuevo doc de otro usuario
+    try { _baseSembrar(colName, snap.val()); } catch(e) {}
     if (Date.now() < (window._ownWriteUntilByCol?.[colName] || window._ownWriteUntil || 0)) return;
     const item = snap.val();
     if (!item || typeof item !== 'object' || item.id == null) return;
     if ((db[colName] || []).some(x => String(x.id) === String(item.id))) return; // ya existe
+    const _rawJs = JSON.stringify(item);
     const r = _mergeOne(item);
     if (!r) return;
     _applyItem(r);
+    _baseSet(colName, item.id, _rawJs);
   };
 
   ref.on('child_changed', childChangedHandler, err => console.warn('[rtdb-child]', colName, err));
@@ -10446,6 +10540,7 @@ function registrarPago(id, folio) {
         }
       }
       saveDb(['ventas','cajas','consignacion','productos','cobranza']); renderVentas(); closeModal();
+      try { _auditVerificarRegistro('ventas', vt.id); } catch(e) {}
       const _vtIdPago = vt.id, _vtFolioPago = vt.folioPedido;
       setTimeout(() => {
         verVenta(_vtIdPago, _vtFolioPago);
@@ -10795,6 +10890,7 @@ async function eliminarVentaPermanente(id) {
     { label:'🗑️ Sí, eliminar permanentemente', cls:'btn-danger', action:() => {
       if (!can(['admin'])) return;
       _eliminarFotosR2(vt.fotos);
+      _marcarBaja('ventas', id);
       db.ventas = db.ventas.filter(x => x.id !== id);
       saveDb('ventas'); closeModal(); renderVentas();
     }},
@@ -10817,6 +10913,7 @@ function eliminarCanceladasSeleccionadas() {
     { label:'🗑️ Sí, eliminar permanentemente', cls:'btn-danger', action:() => {
       if (session.rol !== 'admin') return;
       db.ventas.filter(x => ids.includes(x.id)).forEach(v => _eliminarFotosR2(v.fotos));
+      ids.forEach(_i => _marcarBaja('ventas', _i));
       db.ventas = db.ventas.filter(x => !ids.includes(x.id));
       saveDb('ventas'); closeModal(); renderVentas();
     }},
@@ -10845,6 +10942,7 @@ function eliminarArchivadasVentasSeleccionadas() {
         if (window._serverSnapshot?.ventas?.[String(vt.id)]) delete window._serverSnapshot.ventas[String(vt.id)];
         try { if (firestore) firestore.collection('ventas').doc(String(vt.id)).delete().catch(()=>{}); } catch(e) {}
       });
+      ids.forEach(_i => _marcarBaja('ventas', _i));
       db.ventas = db.ventas.filter(vt => !ids.includes(vt.id));
       saveDb('ventas'); closeModal(); renderVentas();
     }},
@@ -10995,6 +11093,7 @@ function eliminarTodasCanceladas() {
   `, [
     { label:'🗑️ Sí, eliminar todas', cls:'btn-danger', action:() => {
       if (session.rol !== 'admin') return;
+      db.ventas.filter(x => x.estado === 'Cancelada').forEach(x => _marcarBaja('ventas', x.id));
       db.ventas = db.ventas.filter(x => x.estado !== 'Cancelada');
       saveDb('ventas'); closeModal(); renderVentas();
     }},
@@ -12245,8 +12344,9 @@ function eliminarCliente(id) {
   if (!c) return;
   const nombre = [c.nombre, c.apellido].filter(Boolean).join(' ') || 'este cliente';
   _confirm(`¿Eliminar a ${nombre} del directorio?\n\nEsto solo borra el contacto del directorio; sus pedidos y cotizaciones no se eliminan.`, () => {
+    _marcarBaja('clientes', id);
     db.clientes = (db.clientes||[]).filter(x => String(x.id) !== String(id));
-    guardarDB();
+    saveDb('clientes');
     renderClientes();
   }, null, {ok:'Eliminar'});
 }
@@ -16969,7 +17069,7 @@ function saveRep(id) {
 }
 
 function delRep(id) {
-  _confirm('¿Eliminar esta nota de reparación?', () => { db.reparaciones = db.reparaciones.filter(x=>x.id!==id); saveDb('reparaciones'); renderReparaciones(); }, null, {ok:'Eliminar'});
+  _confirm('¿Eliminar esta nota de reparación?', () => { _marcarBaja('reparaciones', id); db.reparaciones = db.reparaciones.filter(x=>x.id!==id); saveDb('reparaciones'); renderReparaciones(); }, null, {ok:'Eliminar'});
 }
 
 // ===================== COBRANZA =====================
@@ -17218,6 +17318,7 @@ function _eliminarCobranzaArchivada(id) {
   if (!c) return;
   _confirm(`¿Eliminar definitivamente el registro de "${c.cliente}"? Esta acción no se puede deshacer.`, () => {
     _addTombstone('cobranza', id); // evita resurrección desde Firestore offline
+    _marcarBaja('cobranza', id);
     db.cobranza = db.cobranza.filter(x => x.id !== id);
     if (window._serverSnapshot?.cobranza?.[String(id)]) delete window._serverSnapshot.cobranza[String(id)];
     if (FIREBASE_ENABLED && firestore) {
@@ -17249,6 +17350,7 @@ function _eliminarCobranzaArchivadasSeleccionadas() {
         if (window._serverSnapshot?.cobranza?.[String(c.id)]) delete window._serverSnapshot.cobranza[String(c.id)];
         try { if (firestore) firestore.collection('cobranza').doc(String(c.id)).delete().catch(()=>{}); } catch(e) {}
       });
+      ids.forEach(_i => _marcarBaja('cobranza', _i));
       db.cobranza = db.cobranza.filter(c => !ids.includes(c.id));
       saveDb('cobranza'); closeModal(); renderCobranza();
     }},
@@ -17724,6 +17826,7 @@ function delCobranza(id) {
   }
   _confirm('¿Eliminar el registro de cobranza de "' + c.cliente + '"? Esta cuenta ya está marcada como pagada.' + (c.ventaId ? ' El pedido vinculado se archivará en Ventas y Pedidos.' : ''), () => {
     _addTombstone('cobranza', id); // evita que Firestore offline resureccione el registro
+    _marcarBaja('cobranza', id);
     db.cobranza = db.cobranza.filter(x=>x.id!==id);
     save('gp_cobranza', db.cobranza);
     if (FIREBASE_ENABLED) fsDeleteFromCollection('cobranza', id);
@@ -17909,6 +18012,7 @@ function delVehiculo(id) {
   const ve = db.vehiculos.find(x=>x.id===id);
   if (!ve) return;
   _confirm('¿Eliminar el vehículo "' + ve.nombre + '" del control de vehículos?', () => {
+    _marcarBaja('vehiculos', id);
     db.vehiculos = db.vehiculos.filter(x=>x.id!==id);
     save('gp_vehiculos', db.vehiculos);
     if (FIREBASE_ENABLED) fsDeleteFromCollection('vehiculos', id);
@@ -20004,6 +20108,7 @@ function eliminarProduccion(prodId) {
   `, [
     { label:'🗑️ Sí, quitar', cls:'btn-danger', action:()=>{
       closeModal();
+      _marcarBaja('produccion', prodId);
       db.produccion = (db.produccion||[]).filter(p => p.id !== prodId);
       saveDb('produccion');
       renderProduccion();

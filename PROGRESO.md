@@ -104,3 +104,16 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Restauracion: comando de consola con guarda (solo si el servidor no tiene pagos) que escribe pagos/anticipo/saldo y sube _ver_ids y _ver.
 - PENDIENTE (mismo patron): proteger VENTAS por registro/campo y cubrirlas con la bitacora; pedir a Israel confirmacion antes.
 
+
+## Fase A - escritura por campo (15 dic 2026) - APLICADO, pendiente de verificar en pantalla
+- Tag de respaldo: restore/2026-12-15-pre-faseA (backup public/index.html.bak_20261215_faseA).
+- Nuevo escritor `_rtdbWriteCampoGenerico(col, dataObj, bajasSet)` para: cotizaciones, consignacion, ventas, clientes, cobranza, reparaciones, produccion, vehiculos, agenda, recordatoriosPersonales. `_rtdbWriteCotizPorRegistro` y `_rtdbWriteConsigPorCampo` ahora delegan en el.
+- Solo manda los CAMPOS que cambiaron respecto a la ultima version vista del servidor (base `_rtdbPrevData`). Nunca borra por ausencia: solo ids marcados con `_marcarBaja(col,id)` (ventas x4, clientes, cobranza x3, reparaciones, vehiculos, produccion, y `fsDeleteFromCollection`).
+- La base se actualiza desde los listeners (`child_changed`/`child_added` aplicados, `child_removed`, `_rtdbDeleteFromCollection`) y se siembra en `child_added` si memoria == servidor (`_baseSembrar`).
+- Registro sin base: si NO existe en el servidor se escribe completo (nuevo); si existe NO se escribe, queda `SIN_BASE_OMITIDO` en bitacora y toast rojo (recargar con Ctrl+Shift+R y repetir).
+- Si un update falla se reintenta por registro; el fallido deja `ESCRITURA_FALLIDA`, toast rojo y su base no avanza.
+- Auditoria nueva: PAGOS_BAJAN, LISTA_ENCOGE, FOTOS_BAJAN/SUBEN (todas las cols), SIN_BASE_OMITIDO, ESCRITURA_FALLIDA, PAGOS_NO_QUEDARON (relectura de ventas tras registrarPago: completa pagos por union y recalcula anticipo/saldo).
+- Arreglado: `eliminarCliente` llamaba `guardarDB()` (no existe) -> ahora `saveDb('clientes')` con baja explicita.
+- NO cubiertas (siguen con escritura de coleccion completa): cajas, materia, productos, bodegas, catalogoMateriales, herramientas*, entregas, ordenesCompra, proveedores, checadas, entregaInsumos, reportes*, catConsig.
+- Limite conocido: un campo-lista (pagos, items, movimientos) que dos equipos cambian a la vez sigue siendo "el ultimo gana" -> Fase B.
+- Pruebas: `node tests/sim-bitacora.js` (codigo real; F1-F7 nuevas) todas OK. NO probado en pantalla real.
