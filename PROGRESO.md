@@ -169,3 +169,12 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Efecto: Rafa (Botanas Los Coyotes) y Jose Torres (chaparral tepa) pierden el candado hasta agregar su empresa a clientesCredito (linea de consola con las funciones de la app). Guillermo ya lo tiene.
 - Hallazgo: el boton 'Autorizar credito permanente' del detalle solo sale si la cobranza no tiene plazo (!c.credito); por eso no sirve para Rafa/Jose.
 - Pendiente: caso 'Particular' (revisar con Israel); confirmar candados tras deploy y Ctrl+Shift+R.
+
+## 15-dic (noche) - Credito permanente exige empresa + panel de solicitudes muestra tipo (SW v392)
+- Regla (pedida por Israel): credito PERMANENTE solo si el pedido tiene empresa valida (no vacia, ni 'No aplica', 'Particular', 'Publico en general'). Credito por UNICA OCASION no la necesita (no agrega a nadie a clientesCredito).
+- Si falta: ventana 'Falta el nombre de la empresa' (_avisoEmpresaCredito). Se revisa ANTES de pedir autorizacion (Autorizar en fisico, Por notificacion) y como red de seguridad en _aplicarCredito; tambien en el boton 'Autorizar credito permanente' de Cobranza.
+- Los clientes que YA estan en clientesCredito (ej. 'rafa', 'jaime') no se tocan: la regla solo frena altas nuevas.
+- Panel de solicitudes del admin: ahora muestra 'Credito PERMANENTE - se guardara como X' o 'Credito por unica ocasion'. El contexto de la solicitud trae unicaOcasion (las solicitudes viejas sin ese dato no muestran la linea).
+- Datos: Israel agrego 'botanas los coyotes' y 'chaparral tepa' a clientesCredito (lista de 58 entradas, mezclada con la del servidor). Guillermo ya estaba ('avícola la joya').
+- Decision: NO se quito el respaldo del Directorio en _cobEmpresaCredito (podria ocultar candados que hoy se ven); la regla nueva evita el desajuste en altas nuevas.
+- Pendiente: 'jesus guerra' sigue en la lista (Israel iba a revocarlo); recargar todos los equipos con Ctrl+Shift+R (el filtro corre en el equipo de quien pide el credito).

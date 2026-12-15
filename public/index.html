@@ -9560,13 +9560,31 @@ function _vtNombreCredito(vt) {
   const emp = (vt && vt.ctEmpresa || '').trim();
   return (emp && !_EXCLUIR_CREDITO.includes(emp.toLowerCase())) ? emp : (vt && vt.cliente) || '';
 }
-function _cobNombreCredito(c) {
-  // Nombre con el que se guarda/busca el crédito de una fila de Cobranza: la EMPRESA (misma regla que _vtNombreCredito); si no hay empresa válida, el cliente.
+// Empresa válida para crédito: vacío, 'No aplica', 'Particular' y 'Público en general' NO cuentan como empresa.
+function _empresaValidaCredito(s) {
   const _EXCL = ['no aplica', 'particular', 'publico en general', 'público en general'];
-  const _ok = s => { s = (s || '').trim(); return (s && !_EXCL.includes(s.toLowerCase())) ? s : ''; };
+  s = (s || '').trim();
+  return (s && !_EXCL.includes(s.toLowerCase())) ? s : '';
+}
+function _vtEmpresaCredito(vt) { return _empresaValidaCredito(vt && vt.ctEmpresa); }
+// true si otorgar crédito PERMANENTE agregaría un cliente nuevo a la lista sin tener empresa válida (única ocasión no cuenta).
+function _creditoPermanenteSinEmpresa(vt, unica) {
+  return !unica && !_vtEmpresaCredito(vt) && !clienteCreditoAutorizado(_vtNombreCredito(vt));
+}
+function _avisoEmpresaCredito() {
+  try { closeModal(); } catch(e) {}
+  _info('Para crédito permanente se necesita el nombre de la empresa.\n\nEscríbelo en el pedido (si es una persona, pon su nombre completo) o elige "Por única ocasión".', '🔒 Falta el nombre de la empresa');
+}
+window['_avisoEmpresaCredito'] = _avisoEmpresaCredito;
+// Empresa de una fila de Cobranza ('' si no hay empresa válida). Sin pedido (registro manual) el nombre capturado cuenta como empresa.
+function _cobEmpresaCredito(c) {
   const _vt = c.ventaId ? (db.ventas || []).find(v => String(v.id) === String(c.ventaId)) : (db.ventas || []).find(v => v.folioPedido && v.folioPedido === c.pedido);
   const _cl = (db.clientes || []).find(cl => { const fn = (cl.nombre + (cl.apellido ? ' ' + cl.apellido : '')).trim(); return fn === c.cliente || cl.nombre === c.cliente; });
-  return _ok(_vt && _vt.ctEmpresa) || _ok(_cl && _cl.empresa) || c.cliente || '';
+  return _empresaValidaCredito(_vt && _vt.ctEmpresa) || _empresaValidaCredito(_cl && _cl.empresa) || (_vt ? '' : _empresaValidaCredito(c.cliente));
+}
+// Nombre con el que se guarda/busca el crédito de una fila de Cobranza: la EMPRESA; si no hay empresa válida, el cliente.
+function _cobNombreCredito(c) {
+  return _cobEmpresaCredito(c) || c.cliente || '';
 }
 function vtCreditoAutorizado(vt) {
   return clienteCreditoAutorizado(_vtNombreCredito(vt)) || !!(vt && vt.creditoUnicaOcasion);
@@ -9702,6 +9720,8 @@ function otorgarCredito(id) {
 window['otorgarCredito'] = otorgarCredito;
 
 async function _autorizarCredito(id) {
+  const _vtG = findById(db.ventas, id);
+  if (_vtG && _creditoPermanenteSinEmpresa(_vtG, document.getElementById('oc-unica')?.checked || false)) { _avisoEmpresaCredito(); return; }
   const adminUser = document.getElementById('oc-admin-user')?.value || '';
   const adminPass = document.getElementById('oc-admin-pass')?.value || '';
   const errEl = document.getElementById('oc-pass-error');
@@ -10012,6 +10032,7 @@ function _abrirPanelAuth() {
       </div>
       ${ctx.nota ? `<div style="font-size:0.82rem;color:#475569;margin-bottom:3px">📋 <strong ${ctx.ventaId!=null?`style="color:#2563eb;cursor:pointer;text-decoration:underline" onclick="_abrirPedidoConAuth(${ctx.ventaId},'${s.id}')"`:''  }>${esc(ctx.nota)}</strong></div>` : ''}
       ${ctx.cliente ? `<div style="font-size:0.82rem;color:#475569;margin-bottom:3px">👤 ${esc(ctx.cliente)}</div>` : ''}
+      ${s.tipo === 'otorgar_credito' && ctx.unicaOcasion != null ? (ctx.unicaOcasion ? `<div style="font-size:0.82rem;color:#92400e;font-weight:600;margin-bottom:4px">⏱️ Crédito por única ocasión (solo este pedido)</div>` : `<div style="font-size:0.82rem;color:#1e40af;font-weight:600;margin-bottom:4px">🔓 Crédito PERMANENTE — se guardará como «${esc(ctx.cliente||'')}»</div>`) : ''}
       ${ctx.articulo ? `<div style="margin-top:7px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:8px;padding:9px 12px">
         <div style="font-size:0.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#d97706;margin-bottom:3px">🗑️ Artículo a borrar</div>
         <div style="font-size:0.95rem;font-weight:700;color:#0f172a">${esc(ctx.articulo)}${ctx.esGarantia?' 🛡️':''}${ctx.pendienteCotizar?' 📋':''}</div>
@@ -10140,10 +10161,12 @@ function _ocElegirRemoto(id) {
   const pedido = document.getElementById('oc-pedido')?.value.trim() || folioDefault;
   const saldo = vt.saldo != null ? vt.saldo : Math.max(0, vt.total - (vt.anticipo||0));
   const nombre = (_vtNombreCredito && _vtNombreCredito(vt)) || vt.cliente || '';
+  if (_creditoPermanenteSinEmpresa(vt, unica)) { _avisoEmpresaCredito(); return; }
   _crearSolicitudAuth('otorgar_credito', {
     nota: vt.folioPedido || ('#' + vt.id),
     cliente: nombre,
-    saldo: saldo
+    saldo: saldo,
+    unicaOcasion: unica
   }, () => _aplicarCredito(id, { encargado: enc, tel, correo, credito: cred, dias, unicaOcasion: unica, pedido }),
   { ventaId: id, encargado: enc, tel, correo, credito: cred, dias, unicaOcasion: unica, pedido });
 }
@@ -10370,6 +10393,7 @@ function _aplicarCredito(id, _datos) {
   const credito = (_datos && _datos.credito != null) ? _datos.credito : (document.getElementById('oc-credito')?.value.trim() || '');
   const diasCredito = (_datos && _datos.dias != null) ? _datos.dias : (parseInt(document.getElementById('oc-dias')?.value || '', 10) || null);
   const unicaOcasion = (_datos && _datos.unicaOcasion != null) ? _datos.unicaOcasion : (document.getElementById('oc-unica')?.checked || false);
+  if (_creditoPermanenteSinEmpresa(vt, unicaOcasion)) { _avisoEmpresaCredito(); return; }
   const encargado = (_datos && _datos.encargado != null) ? _datos.encargado : (document.getElementById('oc-encargado')?.value.trim() || '');
   const tel = (_datos && _datos.tel != null) ? _datos.tel : (document.getElementById('oc-tel')?.value.trim() || '');
   const correo = (_datos && _datos.correo != null) ? _datos.correo : (document.getElementById('oc-correo')?.value.trim() || '');
@@ -17315,7 +17339,7 @@ function openCobranzaDetalle(id) {
       ${saldo>0 ? `<button class="btn btn-sm" style="background:#a855f7;color:white" onclick="closeModal();abrirDescuentoCobranza(${id})">🏷️ Descuento</button>` : ''}
       ${saldo>0 ? `<button class="btn btn-sm" style="background:#dc2626;color:white" onclick="closeModal();abrirCancelarDeudaCobranza(${id})">🚫 Cancelar deuda</button>` : ''}
       ${canManage ? `<button class="btn btn-sm btn-outline" onclick="closeModal();openCobranzaModal(${id})">✏️ Editar</button>` : ''}
-      ${can(['admin']) && !credAutorizado && !c.credito ? `<button class="btn btn-sm" style="background:#dbeafe;color:#1e40af" onclick="closeModal();_autorizarCreditoDesdeCobranza('${esc(_nomCred).replace(/'/g,"\\'")}')">🔓 Autorizar crédito permanente</button>` : ''}
+      ${can(['admin']) && !credAutorizado && !c.credito ? `<button class="btn btn-sm" style="background:#dbeafe;color:#1e40af" onclick="closeModal();${_cobEmpresaCredito(c) ? `_autorizarCreditoDesdeCobranza('${esc(_nomCred).replace(/'/g,"\\'")}')` : '_avisoEmpresaCredito()'}">🔓 Autorizar crédito permanente</button>` : ''}
       ${can(['admin']) && credAutorizado ? `<button class="btn btn-sm" style="background:#fef3c7;color:#92400e" onclick="closeModal();revocarCreditoClienteUI('${esc(_nomCred).replace(/'/g,"\\'")}')">🚫 Revocar crédito</button>` : ''}
       ${can(['admin']) ? `<button class="btn btn-sm btn-danger" onclick="closeModal();delCobranza(${id})">🗑️ Eliminar</button>` : ''}
       ${can(['admin']) ? `<button class="btn btn-sm btn-outline" style="color:#475569" onclick="closeModal();_archivarCobranza(${id})">📁 Archivar</button>` : ''}
