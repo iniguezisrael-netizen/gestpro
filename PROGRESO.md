@@ -91,3 +91,16 @@ Nunca suponer: analizar y confirmar; decir exactamente que cambia antes de aplic
 
 ### Respaldos de esta sesion
 index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordatorio: mie 16-dic 12:00 leer _rtdbSombraResumen() en las 3 computadoras (solo mide colecciones con guardado viejo).
+
+### 15-dic (tarde) — Bitacora y relectura APLICADAS (commit 697f5db; requiere deploy)
+- _audit(...) guarda en Firestore coleccion 'bitacora' (solo admin lee) con tipo 'AUDIT:*': BAJA, AUSENTE_EN_MEMORIA (registro que el servidor tiene y este equipo ya no), FOTOS_BAJAN/FOTOS_SUBEN, SIN_BASE, FOTOS_BASE64_DESCARTADAS, REMOVIDO_EN_SERVIDOR, NO_ESTA_EN_SERVIDOR, FOTOS_NO_QUEDARON. Cada aviso lleva usuario, rol, equipo (gp_equipo_id), navegador y hora. Solo cubre cotizaciones y consignacion.
+- _auditVerificarRegistro: tras guardar consignacion/cotizacion relee el servidor a los 6 s, 1 min y 5 min; si falta el registro o las fotos avisa en rojo y lo reescribe (fotos por UNION). logActividad NUNCA funciono (usa window.session y window._firestoreDb, que no existen): no usarla.
+- Leer la bitacora (consola, como admin): firestore.collection('bitacora').orderBy('ts','desc').limit(60).get().then(s=>console.table(s.docs.map(d=>d.data()).filter(x=>String(x.tipo).startsWith('AUDIT')).map(x=>({fecha:x.fechaISO,tipo:x.tipo,col:x.col,reg:x.regId,usuario:x.usuario,equipo:x.equipo,detalle:x.detalle}))))
+- Pruebas con el codigo real: node tests/sim-bitacora.js (8 escenarios, todos pasan). verificar-index.py: 15 patrones.
+
+### 15-dic — Perdida de depositos del pedido 2858 (venta id 54036575, Abigail Noguez)
+- COMPROBADO (respaldos del navegador, hora UTC): 18:14 existe (creada por Auxiliar, total 250000, sin pagos); 18:44 tiene 2 pagos por transferencia 12:15 local (100000 y 1, recibidoPor Administrador), anticipo 100001, total 257000 con IVA incluido; 18:53 vuelve a ser IDENTICA a la version de creacion (solo fotos [] -> null); respaldo del servidor de las 13:00 local ya sin pagos. En ese intervalo la venta 46992867 se marco Reportado por Secretaria.
+- NO COMPROBADO: que equipo la pisó (coincidencia de horario con Secretaria). Candidatos en codigo: (1) ventas sigue con guardado viejo (set de toda la coleccion desde memoria del equipo); (2) equipo en modo dev gp_dev_no_sync: startRealtimeSync hace return y no recibe cambios; (3) childChangedHandler descarta cambios ajenos mientras dura la ventana de escritura propia (_ownWriteUntil) y no los reaplica.
+- Restauracion: comando de consola con guarda (solo si el servidor no tiene pagos) que escribe pagos/anticipo/saldo y sube _ver_ids y _ver.
+- PENDIENTE (mismo patron): proteger VENTAS por registro/campo y cubrirlas con la bitacora; pedir a Israel confirmacion antes.
+
