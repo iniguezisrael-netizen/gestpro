@@ -1,5 +1,5 @@
 # GestPro — Estado del Proyecto
-# Actualizado: 2026-12-08
+# Actualizado: 2026-12-15
 
 ---
 
@@ -117,3 +117,26 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - NO cubiertas (siguen con escritura de coleccion completa): cajas, materia, productos, bodegas, catalogoMateriales, herramientas*, entregas, ordenesCompra, proveedores, checadas, entregaInsumos, reportes*, catConsig.
 - Limite conocido: un campo-lista (pagos, items, movimientos) que dos equipos cambian a la vez sigue siendo "el ultimo gana" -> Fase B.
 - Pruebas: `node tests/sim-bitacora.js` (codigo real; F1-F7 nuevas) todas OK. NO probado en pantalla real.
+
+
+## 15-dic (noche) - Facturas, Cobranza y metodo de trabajo (todo DESPLEGADO)
+- Producción y main = commit e01029a (incluye Fase A 700c218). Desplegado desde la carpeta `_deploy_aislado_4`, armada con `git archive e01029a public` (identica al commit).
+- 239fc2f: Facturas, busqueda global (sin mes) por concepto ignora acentos (`_htmlTablaFacturasMeta`, `_tc`/`_hc` con `_normSearch`). SW v385.
+- 0655906: Facturas, primera barra (cliente/RFC/folio) ignora acentos en `_htmlTablaFacturasMeta` y en `_filtrarLista`. SW v386. Causa: el arreglo del 14-dic solo cubria `_filtrarLista` (con mes); sin mes se usa `_htmlTablaFacturasMeta`, que seguia con toLowerCase.
+- 9f487ab: Cobranza > Creditos, al dar Editar/Guardar/✕ la lista ya no vuelve arriba. Nuevo `_cobRenderConScroll()` (guarda y restaura scrollTop de `#tbl-cob-cred`); lo usan `_cobToggleEditar` y `_cobGuardarCredito`. SW v387. Causa: `renderCobranza()` reconstruye el DOM.
+- e01029a: Cobranza > Creditos, buscador "Buscar cliente...": `_cobCredBuscar` (espera 250 ms, repinta con scroll y devuelve el foco; campo con id `cob-cred-busqueda`) y filtro con `_normSearch` (acentos). SW v388.
+- Ninguno de estos cambios escribe datos; solo cambian comparacion/visualizacion.
+- Respaldos: public/index.html.bak_20261215, bak_20261215b, bak_20261215c, bak_20261215d.
+
+### Metodo de commit y deploy usado hoy (por que)
+- Dos conversaciones editaban index.html a la vez; el archivo cambiaba bajo los pies. REGLA: UNA SOLA conversacion hace cambios de codigo, commits y deploys de GestPro. La otra solo consulta.
+- `git commit` desde el VM se cuelga en esta carpeta (miles de archivos). Se usa indice temporal: `GIT_INDEX_FILE=<tmp>`, `git read-tree HEAD`, cambiar solo los blobs necesarios (`hash-object -w` + `update-index --cacheinfo`), correr `python3 verificar-index.py` con ese indice, `git write-tree`, `git commit-tree -p HEAD`, `git update-ref refs/heads/main <nuevo> <viejo>`.
+- Deploy aislado: carpeta nueva `_deploy_aislado_N` con `git archive <commit> public` + `.firebaserc` + firebase.json (solo hosting). Siempre a partir del commit que incluya TODO lo ya publicado (si no, se quitan cambios de produccion). Desde el VM no se puede borrar ni sobrescribir: cada deploy usa carpeta nueva; Israel borra las viejas (`_deploy_aislado*`).
+- `git push` NO funciona desde el VM (403): lo corre Israel en PowerShell. Comandos: `cd ...\_deploy_aislado_N; firebase deploy --only hosting; cd ..\firebase-deploy; git push`.
+- Candados sueltos de git renombrados como `.git/stale-*` (se pueden borrar).
+- Antes de cualquier deploy: confirmar que el commit contiene Fase A y los arreglos anteriores (grep de marcadores) y que la carpeta es identica al commit.
+
+### Pendiente
+- Recordatorio programado: jueves 18-dic 12:00 (revisar bitacora de la Fase A, decidir Fase B/C, ancho de banda RTDB, gp_dev_no_sync).
+- Proteger VENTAS por campo ya esta en Fase A; falta verificarlo en pantalla real. Fase B (listas pagos/items) y C sin decidir.
+- Israel debe probar Cobranza > Creditos (scroll al editar y buscador con acentos) y comunicar el resultado.
