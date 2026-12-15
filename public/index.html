@@ -15741,7 +15741,7 @@ function renderFacturas() {
   // `omitir` permite excluir un filtro específico (se usa para recalcular las opciones del select de RFC).
   function _filtrarLista(filtro, omitir) {
     let lista = db.facturas.slice().reverse();
-    if (filtro.nombre && omitir!=='nombre') lista = lista.filter(f=>{const _nh=((f.serie||'')+(f.folio||'')+' '+(f.serie||'')+' '+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+f.folio+' '+f.serie+' '+f.uuid+' '+(f.nombreArchivo||'')).toLowerCase();const _nt=filtro.nombre.toLowerCase();return _nh.includes(_nt)||_nh.includes(_nt.replace(/\s+/g,''));});
+    if (filtro.nombre && omitir!=='nombre') lista = lista.filter(f=>{const _nh=_normSearch((f.serie||'')+(f.folio||'')+' '+(f.serie||'')+' '+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+f.folio+' '+f.serie+' '+f.uuid+' '+(f.nombreArchivo||''));const _nt=_normSearch(filtro.nombre);return _nh.includes(_nt)||_nh.includes(_nt.replace(/\s+/g,''));});
     if (filtro.folio  && omitir!=='folio')  lista = lista.filter(f=>(f.conceptos||[]).some(c=>_normSearch(c.descripcion||'').includes(_normSearch(filtro.folio))));
     if (filtro.mes    && omitir!=='mes')    lista = lista.filter(f=>f.fecha && f.fecha.substring(5,7) === filtro.mes);
     if (filtro.anio   && omitir!=='anio')   lista = lista.filter(f=>f.fecha && f.fecha.substring(0,4) === filtro.anio);
@@ -15894,11 +15894,11 @@ function renderFacturas() {
   window._htmlTablaFacturas = htmlTabla;
   window._filtrarListaFacturas = _filtrarLista;
   window._htmlTablaFacturasMeta = function(termino, anioFiltro, terminoConcepto) {
-    const _t = (termino||'').toLowerCase().replace(/\s+/g,'');
+    const _t = _normSearch(termino||'').replace(/\s+/g,'');
     const _tc = _normSearch(terminoConcepto||'');
     let _res = (window._facturasMeta||[]).filter(f=>{
       if (_t) {
-        const _h=((f.serie||'')+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+(f.uuid||'')+' '+(f.nombreArchivo||'')).toLowerCase();
+        const _h=_normSearch((f.serie||'')+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+(f.uuid||'')+' '+(f.nombreArchivo||''));
         if (!(_h.includes(_t)||_h.replace(/\s+/g,'').includes(_t))) return false;
       }
       if (_tc) {
