@@ -15895,14 +15895,14 @@ function renderFacturas() {
   window._filtrarListaFacturas = _filtrarLista;
   window._htmlTablaFacturasMeta = function(termino, anioFiltro, terminoConcepto) {
     const _t = (termino||'').toLowerCase().replace(/\s+/g,'');
-    const _tc = (terminoConcepto||'').toLowerCase();
+    const _tc = _normSearch(terminoConcepto||'');
     let _res = (window._facturasMeta||[]).filter(f=>{
       if (_t) {
         const _h=((f.serie||'')+(f.folio||'')+' '+f.receptor+' '+f.rfcReceptor+' '+(f.uuid||'')+' '+(f.nombreArchivo||'')).toLowerCase();
         if (!(_h.includes(_t)||_h.replace(/\s+/g,'').includes(_t))) return false;
       }
       if (_tc) {
-        const _hc=(f.conceptosTexto||'').toLowerCase();
+        const _hc=_normSearch(f.conceptosTexto||'');
         if (!_hc.includes(_tc)) return false;
       }
       return true;
