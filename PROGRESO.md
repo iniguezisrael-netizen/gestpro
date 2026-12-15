@@ -149,3 +149,14 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Limite conocido: un equipo con la lista vieja en memoria que autorice un credito sube su lista vieja (como Autorizar siempre). Recargar con Ctrl+Shift+R los equipos abiertos tras cada deploy.
 - Pendiente: Israel revoca a "jesus guerra" a mano y confirma que no vuelve tras recargar. Los otros 3 o 4 de ayer no se identificaron (la revocacion nunca se guardo, no hay rastro); se revocan cuando se vean.
 - Respaldo del index antes de este cambio: public/index.html.bak_20261215f.
+
+### 15-dic (tarde-noche) - Pestanas desactualizadas tras pausa (commit 6adf888, DESPLEGADO, SW v390)
+- Sintoma: cobro de $32,600 de la secretaria (caja 1276614, 12:09) no aparecia en la pantalla del admin.
+- Comprobado en el servidor (script verificar-pago-casillas.js, solo lectura): el cobro SI estaba en RTDB. En Firestore no hay cajas abiertas. Caja con saldo guardado -79716 y 142 movimientos (campo `saldo` no coincide con lo que se ve; sin investigar).
+- Comprobado en la pestana del admin (consola): conectada, listener de cajas activo, sin guardas ni tumbas; copia local 141 movimientos vs servidor 142.
+- Causa en el codigo: tras pausa (inactividad 30 min / pestana oculta >5 min) la app suelta y recrea los listeners. `childAddedHandler` ignoraba los registros que ya existian en memoria (dentro de los 600 ms solo tocaba `_serverSnapshot`; despues, "ya existe" -> return). Lo cambiado mientras estaba pausada no se aplicaba nunca. Ademas a los 650 ms `_serverSnapshot` se reinicia desde `db` (borra la evidencia).
+- Arreglo: al inicio de `childAddedHandler`, si el registro existe en memoria y su version en el servidor difiere de la ultima conocida (version base de la Fase A, o `_serverSnapshot` en colecciones no genericas), se aplica con `childChangedHandler` (mismo merge, respeta guarda de escritura propia y tumbas; no sube ni borra). Prueba: `node tests/sim-resync.js` (8 casos, todos OK).
+- Relacion con perdidas anteriores: es una causa comprobada de equipos con memoria vieja (que luego pueden pisar datos con guardado viejo); NO se probo que explique cada perdida concreta. Revisar bitacora (AUDIT:*) y `_rtdbSombraResumen()`.
+- Aviso "N registro(s) de cobranza NO se guardaron: datos desactualizados" = proteccion de la Fase A (SIN_BASE_OMITIDO), no hay perdida; recargar con Ctrl+Shift+R y repetir.
+- Pendiente: confirmar en uso real (pestana admin oculta >5 min, secretaria registra movimiento, al volver debe aparecer sin recargar). `test_write` (venta de prueba de nov) reaparecio tras borrarse: sin investigar la causa. `saldo` guardado de la caja vs mostrado: sin investigar. Firestore sin cajas abiertas: sin investigar.
+- Respaldos: public/index.html.bak_20261215g, public/sw.js.bak_20261215g.
