@@ -17378,7 +17378,7 @@ function _eliminarCobranzaArchivadasSeleccionadas() {
 window['_eliminarCobranzaArchivadasSeleccionadas'] = _eliminarCobranzaArchivadasSeleccionadas;
 
 function revocarCreditoClienteUI(cliente) {
-  _confirm('¿Revocar el crédito autorizado de "' + cliente + '"?\n\nLa próxima vez que se le quiera otorgar crédito, se volverá a pedir usuario y contraseña de un administrador.', () => { revocarCreditoCliente(cliente); saveDb('cobranza'); renderCobranza(); }, null, {ok:'Revocar'});
+  _confirm('¿Revocar el crédito autorizado de "' + cliente + '"?\n\nLa próxima vez que se le quiera otorgar crédito, se volverá a pedir usuario y contraseña de un administrador.', () => { revocarCreditoCliente(cliente); save('gp_clientesCredito', db.clientesCredito); fsWriteCollection('clientesCredito', db.clientesCredito).catch(e => console.warn('[credito] Error Firestore:', e)); renderCobranza(); }, null, {ok:'Revocar'});
 }
 window['revocarCreditoClienteUI'] = revocarCreditoClienteUI;
 
