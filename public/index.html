@@ -17221,7 +17221,14 @@ window['_cobSetFechaSort']     = _cobSetFechaSort;
 window['_cobSetFechaSortAsc']  = _cobSetFechaSortAsc;
 window['_cobSetFechaSortDesc'] = _cobSetFechaSortDesc;
 function _cobNombreId(nombre) { return (nombre||'').replace(/[^a-zA-Z0-9]/g,'_'); }
-function _cobToggleEditar(nombre) { window._cobEditando = nombre; renderCobranza(); }
+// Re-renderiza Cobranza conservando el scroll de la lista de creditos (renderCobranza reconstruye el DOM y la lista volvia arriba)
+function _cobRenderConScroll() {
+  const w = document.getElementById('tbl-cob-cred')?.parentElement;
+  const st = w ? w.scrollTop : 0;
+  renderCobranza();
+  if (st) { const n = document.getElementById('tbl-cob-cred')?.parentElement; if (n) n.scrollTop = st; }
+}
+function _cobToggleEditar(nombre) { window._cobEditando = nombre; _cobRenderConScroll(); }
 function _cobGuardarCredito(nombre) {
   const nid = _cobNombreId(nombre);
   const encargado = (document.getElementById('cred-enc-'+nid)||{}).value||'';
@@ -17240,7 +17247,7 @@ function _cobGuardarCredito(nombre) {
   const clRec=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();const nl=(nombre||'').toLowerCase();return fn.toLowerCase()===nl||c.nombre?.toLowerCase()===nl||c.empresa?.toLowerCase()===nl;});
   if(clRec){clRec.creditoEncargado=encargado;clRec.creditoTel=tel;clRec.creditoCorreo=correo;saveDb(['clientes']);}
   window._cobEditando = null;
-  renderCobranza();
+  _cobRenderConScroll();
   _toast('Datos de crédito actualizados');
 }
 window['_cobNombreId']       = _cobNombreId;
