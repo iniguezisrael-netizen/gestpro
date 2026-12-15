@@ -3075,6 +3075,17 @@ function _startRTDBListenerForCol(colName) {
   };
 
   const childAddedHandler = snap => {
+    // [resync] Registro que este equipo ya tiene pero cuya version en el servidor cambio mientras no
+    // escuchaba (pausa por inactividad, pestana oculta, WebSocket caido): se aplica igual que un
+    // child_changed (mismo merge; no sube ni borra nada). Antes se ignoraba y el equipo se quedaba con datos viejos.
+    try {
+      const _it = snap.val();
+      if (_it && typeof _it === 'object' && _it.id != null && (db[colName] || []).some(x => String(x.id) === String(_it.id))) {
+        const _bs = window._rtdbPrevData && window._rtdbPrevData[colName] && window._rtdbPrevData[colName][String(_it.id)];
+        const _prev = _bs ? JSON.parse(_bs) : (window._serverSnapshot && window._serverSnapshot[colName] && window._serverSnapshot[colName][String(_it.id)]);
+        if (_prev && _gcanon(_prev) !== _gcanon(_it)) { childChangedHandler(snap); return; }
+      }
+    } catch(e) {}
     // Durante ventana inicial: solo actualizar _serverSnapshot (db ya tiene datos de loadFromFirebase)
     if (Date.now() - _subTime < _FLOOD_MS) {
       const item = snap.val();
