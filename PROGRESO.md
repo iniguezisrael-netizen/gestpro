@@ -178,3 +178,8 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Datos: Israel agrego 'botanas los coyotes' y 'chaparral tepa' a clientesCredito (lista de 58 entradas, mezclada con la del servidor). Guillermo ya estaba ('avícola la joya').
 - Decision: NO se quito el respaldo del Directorio en _cobEmpresaCredito (podria ocultar candados que hoy se ven); la regla nueva evita el desajuste en altas nuevas.
 - Pendiente: 'jesus guerra' sigue en la lista (Israel iba a revocarlo); recargar todos los equipos con Ctrl+Shift+R (el filtro corre en el equipo de quien pide el credito).
+
+## 15-dic (noche) - Rechazar solicitud de autorizacion ya no pide contrasena (SW v393)
+- _responderAutorizacion (panel) y _responderDesdeModal (aviso en el pedido): solo APROBAR pide la contrasena admin; RECHAZAR no. Rechazar sigue registrando respondidoPor/respondidoEn.
+- No se toco: aprobar, crear solicitudes, regla de credito permanente (v392).
+- Pendiente: recargar equipos con Ctrl+Shift+R; 'jesus guerra' sigue en clientesCredito.
