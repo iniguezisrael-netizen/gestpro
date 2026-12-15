@@ -17128,7 +17128,7 @@ function renderCobranza() {
         </div>
       </div>
       ${_cobVistaCreditos ? `
-      <div style="padding:8px 12px;border-bottom:1px solid var(--border)"><input type="text" class="form-control" placeholder="🔍 Buscar cliente..." value="${esc(window._cobCredBusqueda||'')}" oninput="window._cobCredBusqueda=this.value;renderCobranza()" style="width:100%"></div>
+      <div style="padding:8px 12px;border-bottom:1px solid var(--border)"><input type="text" class="form-control" placeholder="🔍 Buscar cliente..." value="${esc(window._cobCredBusqueda||'')}" id="cob-cred-busqueda" oninput="_cobCredBuscar(this.value)" style="width:100%"></div>
       <div style="margin-top:4px"><div class="table-wrap" style="max-height:400px;overflow-y:auto">
       <table id="tbl-cob-cred" style="border-collapse:collapse;width:100%">
         <thead><tr>
@@ -17140,8 +17140,8 @@ function renderCobranza() {
         </tr></thead>
         <tbody>
         ${(()=>{
-          const q=(window._cobCredBusqueda||'').toLowerCase();
-          const credLista=(db.clientesCredito||[]).filter(n=>!q||n.toLowerCase().includes(q));
+          const q=_normSearch(window._cobCredBusqueda||'');
+          const credLista=(db.clientesCredito||[]).filter(n=>!q||_normSearch(n).includes(q));
           if(!credLista.length) return '<tr><td colspan="5" class="td-empty">Sin clientes con crédito autorizado.</td></tr>';
           return credLista.map(nombre=>{
             const cl=(db.clientes||[]).find(c=>{const fn=(c.nombre+(c.apellido?' '+c.apellido:'')).trim();const nl=(nombre||'').toLowerCase();return fn.toLowerCase()===nl||c.nombre?.toLowerCase()===nl||c.empresa?.toLowerCase()===nl;})||{};
@@ -17253,6 +17253,17 @@ function _cobGuardarCredito(nombre) {
 window['_cobNombreId']       = _cobNombreId;
 window['_cobToggleEditar']   = _cobToggleEditar;
 window['_cobGuardarCredito'] = _cobGuardarCredito;
+// Buscador de clientes con credito: espera a que dejes de escribir, repinta conservando el scroll y devuelve el foco al campo
+function _cobCredBuscar(val) {
+  window._cobCredBusqueda = val;
+  clearTimeout(window._cobCredTimer);
+  window._cobCredTimer = setTimeout(() => {
+    _cobRenderConScroll();
+    const i = document.getElementById('cob-cred-busqueda');
+    if (i) { i.focus(); const l = i.value.length; i.setSelectionRange(l, l); }
+  }, 250);
+}
+window['_cobCredBuscar'] = _cobCredBuscar;
 document.addEventListener('click', function() {
   if (window._cobFechaDD) { window._cobFechaDD = false; renderCobranza(); }
 });
