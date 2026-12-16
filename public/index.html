@@ -3411,9 +3411,13 @@ function _startSingleCollectionListener(colName) {
   _syncUnsubscribers.push(unsub);
 }
 
+// Modo dev (sin listeners RTDB): solo cuenta si la sesión es de administrador. Para cualquier otro rol no tiene efecto.
+function _devNoSyncActivo() {
+  try { return localStorage.getItem('gp_dev_no_sync') === '1' && !!session && session.rol === 'admin'; } catch (e) { return false; }
+}
 function startRealtimeSync() {
   if (!FIREBASE_ENABLED || !firestore) return;
-  if (localStorage.getItem('gp_dev_no_sync') === '1') return; // DEV: sin listeners RTDB
+  if (_devNoSyncActivo()) return; // DEV (solo admin): sin listeners RTDB
   // Desuscribir listeners anteriores
   _syncUnsubscribers.forEach(u => u());
   _syncUnsubscribers = [];
@@ -3457,7 +3461,7 @@ const _PAGE_EXTRA_COLS = {
 
 function _ensureLazyCollections(colNames) {
   if (!FIREBASE_ENABLED || !firestore || !colNames) return;
-  if (localStorage.getItem('gp_dev_no_sync') === '1') return; // DEV: sin listeners RTDB
+  if (_devNoSyncActivo()) return; // DEV (solo admin): sin listeners RTDB
   colNames.forEach(colName => _startSingleCollectionListener(colName));
 }
 
@@ -3635,7 +3639,8 @@ async function doLogin() {
 
   document.getElementById('login-screen').style.display = 'none';
   // Badge modo dev
-  (function(){ var _b=document.getElementById('gp-dev-badge'); if(_b) _b.style.display=localStorage.getItem('gp_dev_no_sync')==='1'?'flex':'none'; })();
+  if (session && session.rol !== 'admin') { try { localStorage.removeItem('gp_dev_no_sync'); } catch(e) {} } // el modo dev es solo de administrador
+  (function(){ var _b=document.getElementById('gp-dev-badge'); if(_b) _b.style.display=_devNoSyncActivo()?'flex':'none'; })();
   btn.disabled = false; btn.textContent = 'Entrar'; btn.classList.remove('btn-loading');
   // Si hay ?codigo= en URL y rol permitido → mostrar ficha interna QR
   if (window._mostrarFichaQR && ['admin','secretaria','auxiliar'].includes(session.rol) &&

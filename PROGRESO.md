@@ -190,3 +190,12 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Cambio: se quita 'recordatoriosPersonales' de _GEN_COLS (1 linea). Vuelve a guardarse como antes de la Fase A. Nada mas.
 - Por verificar (NO tocado): 'vehiculos' tambien es estatica y esta en _GEN_COLS; su base solo se siembra al descargar datos nuevos. Podria dar un aviso parecido. Revisar el miercoles junto con la bitacora.
 - Pendiente: Ctrl+Shift+R en los equipos para tomar v394.
+
+## 16-dic - Modo dev (gp_dev_no_sync) solo para administrador (SW v395)
+- Objetivo (Israel): entrar cada ~5 min a revisar implementaciones sin que RTDB cobre la descarga de listeners; sin afectar el funcionamiento normal de los demas usuarios.
+- Cambio: funcion _devNoSyncActivo() = marca gp_dev_no_sync==='1' Y session.rol==='admin'. La usan startRealtimeSync, _ensureLazyCollections y la insignia. Al iniciar sesion un usuario no-admin, la marca se borra del navegador.
+- Efecto: para admin con la marca, no se conectan listeners (arranque ni reanudacion tras pausa >5 min). Para cualquier otro rol, el modo no tiene efecto.
+- Lo que el modo NO quita (verificado en codigo): loadFromFirebase sigue descargando lo que cambio desde la ultima visita (por _ver_ids; coleccion completa en el fallback; todo si no hay version local). Tampoco bloquea escrituras: lo que se guarde en modo dev va a produccion. Uso: solo mirar.
+- La casilla sigue en el login (el rol no se conoce antes de autenticar); sin efecto para no-admin.
+- No medido: cuanto ahorra realmente. Comparar en consola Firebase > Realtime Database > Uso (descargas/dia) con y sin modo dev.
+- Propuesta pendiente de decision: modo dev de SOLO LECTURA (bloquear escrituras). Hay escrituras directas a Firestore/RTDB fuera de saveDb; requiere analizar el punto de entrada.
