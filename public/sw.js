@@ -6,7 +6,7 @@
 //   - APIs Firebase / Storage: no interceptar (Firebase SDK lo maneja internamente)
 // ============================================================
 
-const CACHE_VERSION = 'campers-v404';
+const CACHE_VERSION = 'campers-v405';
 
 // Recursos que se pre-cachean al instalar el SW
 const PRE_CACHE = [

@@ -239,3 +239,6 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 
 ## 17-dic-2026 (v404)
 - Directorio crédito: encabezado con 🏢 + empresa cuando existe; 👤 + nombre del crédito cuando es persona sin empresa. Incluye lo de v402 (botones compactos) y v403 (solo empresa en el encabezado). Aprobado por Israel viendo la maqueta.
+
+## 17-dic-2026 (v405)
+- Directorio crédito: botones Ver datos / Editar / Revocar aún más compactos (21 px de alto, letra 0.6875rem, gap 3 px). Elegido por Israel viendo la maqueta. Solo presentación.
