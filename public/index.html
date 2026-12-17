@@ -971,7 +971,7 @@ async function _loadAdminEmail() {
 }
 if (FIREBASE_ENABLED) _loadAdminEmail();
 function _devSyncToggleCheck(val) {
-  const show = val.trim().length > 0;
+  const show = val.trim().toLowerCase() === ADMIN_USERNAME; // modo dev: la casilla solo se muestra para el usuario admin
   const row = document.getElementById('dev-sync-row');
   if (row) row.style.display = show ? 'block' : 'none';
   if (!show) {

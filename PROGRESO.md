@@ -199,3 +199,7 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - La casilla sigue en el login (el rol no se conoce antes de autenticar); sin efecto para no-admin.
 - No medido: cuanto ahorra realmente. Comparar en consola Firebase > Realtime Database > Uso (descargas/dia) con y sin modo dev.
 - Propuesta pendiente de decision: modo dev de SOLO LECTURA (bloquear escrituras). Hay escrituras directas a Firestore/RTDB fuera de saveDb; requiere analizar el punto de entrada.
+
+## 2026-12-17 (v396)
+- Modo dev: la casilla "Sin sync RTDB" ya solo aparece en el login cuando el usuario escrito es `admin` (ADMIN_USERNAME). Antes salia con cualquier usuario (ej. secretaria). Solo interfaz: la proteccion real sigue en v395 (_devNoSyncActivo exige rol admin y se borra la marca al entrar con otro rol).
+- Pendiente: si existe otra cuenta con rol admin y usuario distinto de `admin`, no vera la casilla. Modo dev de solo lectura sigue como propuesta.
