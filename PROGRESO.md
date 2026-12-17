@@ -233,3 +233,6 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 
 ## 17-dic-2026 (v402)
 - Directorio crédito: botones Ver datos / Editar / Revocar de la tarjeta cerrada un poco más chicos (26 px de alto, letra 0.76rem, gap 5 px). Solo presentación; los botones del modo Editar no cambian.
+
+## 17-dic-2026 (v403)
+- Directorio crédito: el encabezado de la tarjeta muestra solo el nombre de la empresa (con edificio) cuando existe; si no hay empresa, muestra el nombre del crédito. El nombre del crédito sigue disponible al pasar el cursor (title) y en el campo del modo Editar. Los botones siguen actuando sobre el nombre del crédito. Riesgo conocido: dos créditos con la misma empresa se ven iguales.
