@@ -226,3 +226,7 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 
 ## 17-dic-2026 (v400)
 - Tarjeta roja (admin): la ficha nueva ahora lleva el nombre también en "empresa" (se repite a propósito). Al renombrar el crédito, nombre y empresa de esa ficha cambian juntos.
+
+## 17-dic-2026 (v401)
+- Directorio crédito: las tarjetas salen cerradas (nombre, empresa y botones). "Ver datos" / "Ocultar" muestra encargado, teléfono, correo y plazo. La roja conserva su aviso. Solo presentación.
+- Pendiente por investigar: al guardar la ficha de "health me lab" desde la tarjeta roja salió el aviso "1 registro(s) de «clientes» NO se guardaron: este equipo tiene datos desactualizados" (protección de Fase A: registro sin versión base que ya existe en el servidor). Falta ver en consola cuál registro (línea [auditoria] SIN_BASE_OMITIDO).

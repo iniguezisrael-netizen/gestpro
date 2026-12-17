@@ -17212,8 +17212,10 @@ function renderCobranza() {
               +(canRevoke?'<button class="btn btn-danger btn-sm" onclick="revocarCreditoClienteUI('+nj+')">&#x1F6AB; Revocar</button>':'')
               +'</div>';
           } else {
-            h+=_fld('👤',i.encargado,'Sin encargado')+_fld('📞',i.tel,'Sin teléfono')+_fld('✉️',i.correo,'Sin correo')+_fld('🗓️',i.plazo,'Sin plazo');
+            const _abierta=!!(window._cobAbiertas&&window._cobAbiertas[nombre]);
+            if(_abierta) h+=_fld('👤',i.encargado,'Sin encargado')+_fld('📞',i.tel,'Sin teléfono')+_fld('✉️',i.correo,'Sin correo')+_fld('🗓️',i.plazo,'Sin plazo');
             h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'
+              +'<button class="btn btn-outline btn-sm" onclick="_cobToggleDatos('+nj+')">'+(_abierta?'&#x25B4; Ocultar':'&#x25BE; Ver datos')+'</button>'
               +'<button class="btn btn-outline btn-sm" onclick="_cobToggleEditar('+nj+')">&#x270F;&#xFE0F; Editar</button>'
               +(canRevoke?'<button class="btn btn-danger btn-sm" onclick="revocarCreditoClienteUI('+nj+')">&#x1F6AB; Revocar</button>':'')
               +'</div>';
@@ -17297,6 +17299,7 @@ function _cobRenderConScroll() {
   if (st) { const n = document.getElementById('tbl-cob-cred')?.parentElement; if (n) n.scrollTop = st; }
 }
 function _cobToggleEditar(nombre) { window._cobEditando = nombre; _cobRenderConScroll(); }
+function _cobToggleDatos(nombre) { window._cobAbiertas = window._cobAbiertas || {}; if (window._cobAbiertas[nombre]) delete window._cobAbiertas[nombre]; else window._cobAbiertas[nombre] = true; _cobRenderConScroll(); }
 // Guardar desde la tarjeta de credito. Admin: puede cambiar nombre de la empresa y plazo. Todos: encargado, telefono, correo.
 function _cobGuardarCredito(nombre) {
   const nid = _cobNombreId(nombre);
@@ -17420,6 +17423,7 @@ function _cobRenombrarCredito(viejo, nuevoTxt, fnListo) {
 }
 window['_cobNombreId']       = _cobNombreId;
 window['_cobToggleEditar']   = _cobToggleEditar;
+window['_cobToggleDatos']    = _cobToggleDatos;
 window['_cobGuardarCredito'] = _cobGuardarCredito;
 window['_cobGuardarCreditoDatos'] = _cobGuardarCreditoDatos;
 window['_cobRenombrarCredito'] = _cobRenombrarCredito;
