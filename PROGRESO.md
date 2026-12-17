@@ -203,3 +203,11 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 ## 2026-12-17 (v396)
 - Modo dev: la casilla "Sin sync RTDB" ya solo aparece en el login cuando el usuario escrito es `admin` (ADMIN_USERNAME). Antes salia con cualquier usuario (ej. secretaria). Solo interfaz: la proteccion real sigue en v395 (_devNoSyncActivo exige rol admin y se borra la marca al entrar con otro rol).
 - Pendiente: si existe otra cuenta con rol admin y usuario distinto de `admin`, no vera la casilla. Modo dev de solo lectura sigue como propuesta.
+
+## 2026-12-17 (v397)
+- Cobranza > Creditos: la lista de clientes con credito ahora es en tarjetas (encargado, telefono, correo, plazo). Funcion nueva `_cobCredInfo(nombre)`.
+- Tarjeta en ROJO = el cliente no tiene ficha en el Directorio (nombre o empresa igual al nombre del credito) ni pedido activo en Cobranza: ahi no hay donde guardar encargado/telefono/correo. Se calcula al dibujar (no se guarda). Al 17-dic eran 12 de 53.
+- `_cobGuardarCredito`: ya busca el pedido activo por nombre de empresa o persona; si no hay ficha ni pedido NO guarda y avisa "No se guardo" (antes mostraba "Datos de credito actualizados" sin guardar nada).
+- Encargado en blanco: L6802 y L9449 ya no ponen el nombre de quien registro (`vt.creditoEncargado || ''`). En la lista de creditos no se muestra el encargado que coincide con el usuario que registro el pedido (cobranza.usuario / venta.usuario) salvo que sea el capturado en la venta.
+- No se tocaron los registros ya guardados; la pantalla principal de Cobranza (L4361) puede seguir mostrando encargados viejos por defecto.
+- Pendiente: el plazo/dias del modal de otorgar credito no se guarda en `_aplicarCredito` (se leen y no se usan); el plazo por defecto se busca por persona (L6795). Sin cambios.
