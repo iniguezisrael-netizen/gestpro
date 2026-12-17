@@ -17214,10 +17214,11 @@ function renderCobranza() {
           } else {
             const _abierta=!!(window._cobAbiertas&&window._cobAbiertas[nombre]);
             if(_abierta) h+=_fld('👤',i.encargado,'Sin encargado')+_fld('📞',i.tel,'Sin teléfono')+_fld('✉️',i.correo,'Sin correo')+_fld('🗓️',i.plazo,'Sin plazo');
-            h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'
-              +'<button class="btn btn-outline btn-sm" onclick="_cobToggleDatos('+nj+')">'+(_abierta?'&#x25B4; Ocultar':'&#x25BE; Ver datos')+'</button>'
-              +'<button class="btn btn-outline btn-sm" onclick="_cobToggleEditar('+nj+')">&#x270F;&#xFE0F; Editar</button>'
-              +(canRevoke?'<button class="btn btn-danger btn-sm" onclick="revocarCreditoClienteUI('+nj+')">&#x1F6AB; Revocar</button>':'')
+            const _bs=' style="height:26px;padding:0 9px;font-size:0.76rem"';
+            h+='<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:10px">'
+              +'<button class="btn btn-outline btn-sm"'+_bs+' onclick="_cobToggleDatos('+nj+')">'+(_abierta?'&#x25B4; Ocultar':'&#x25BE; Ver datos')+'</button>'
+              +'<button class="btn btn-outline btn-sm"'+_bs+' onclick="_cobToggleEditar('+nj+')">&#x270F;&#xFE0F; Editar</button>'
+              +(canRevoke?'<button class="btn btn-danger btn-sm"'+_bs+' onclick="revocarCreditoClienteUI('+nj+')">&#x1F6AB; Revocar</button>':'')
               +'</div>';
           }
           return h+'</div>';
