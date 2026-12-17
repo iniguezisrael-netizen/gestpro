@@ -17172,7 +17172,7 @@ function renderCobranza() {
         <span class="card-title">${_cobVistaCreditos ? '🔓 Clientes con crédito autorizado' : _cobArchivo ? '📁 Cobranza Archivada' : '💵 Crédito y Cobranza a Clientes'}</span>
         <div style="display:flex;gap:8px;align-items:center">
           ${canManage && !_cobArchivo ? `<button class="btn btn-sm btn-toggle-off" style="background:#dbeafe;border-color:#93c5fd;color:#1d4ed8" onclick="openCobranzaModal()">+ Nuevo Registro</button>` : ''}
-          ${!_cobArchivo ? `<button class="btn btn-sm ${_cobVistaCreditos?'btn-toggle-on':'btn-toggle-off'}" style="${_cobVistaCreditos?'background:#16a34a;border-color:#16a34a;color:white;box-shadow:0 2px 8px rgba(22,163,74,0.35)':'background:#f0fdf4;border-color:#86efac;color:#15803d'}" onclick="window._cobVistaCreditos=!window._cobVistaCreditos;window._cobEditando=null;renderCobranza()">🔓 Créditos</button>` : ''}
+          ${!_cobArchivo ? `<button class="btn btn-sm ${_cobVistaCreditos?'btn-toggle-on':'btn-toggle-off'}" style="${_cobVistaCreditos?'background:#16a34a;border-color:#16a34a;color:white;box-shadow:0 2px 8px rgba(22,163,74,0.35)':'background:#f0fdf4;border-color:#86efac;color:#15803d'}" onclick="window._cobVistaCreditos=!window._cobVistaCreditos;window._cobEditando=null;renderCobranza()">🔓 Directorio crédito</button>` : ''}
           ${canManage ? `<button class="btn btn-sm ${_cobArchivo?'btn-toggle-on':'btn-toggle-off'}" onclick="window._cobMostrarArchivados=!window._cobMostrarArchivados;renderCobranza()" style="${_cobArchivo?'background:#475569;border-color:#475569;color:white;box-shadow:0 2px 8px rgba(71,85,105,0.3)':'background:transparent;border:1.5px solid #2563eb;color:#2563eb'}">${_cobArchivo ? '← Activos' : '📁 Archivados'}</button>` : ''}
           ${canManage && _cobArchivo ? `<button onclick="_eliminarCobranzaArchivadasSeleccionadas()"
             style="display:flex;align-items:center;gap:6px;padding:5px 10px;font-size:0.82rem;font-weight:600;border:none;border-radius:7px;cursor:pointer;background:#fee2e2;color:#b91c1c;border:1px solid #fecaca">🗑️ Eliminar sel.</button>` : ''}
@@ -17549,6 +17549,14 @@ function _eliminarCobranzaArchivadasSeleccionadas() {
 window['_eliminarCobranzaArchivadasSeleccionadas'] = _eliminarCobranzaArchivadasSeleccionadas;
 
 function revocarCreditoClienteUI(cliente) {
+  // Si tiene saldo pendiente en Cobranza no se puede revocar todavía
+  const _kRev = clienteKey(cliente);
+  const _pendRev = (db.cobranza||[]).filter(c => !c.archivado && cobranzaSaldo(c) > 0.01 && (clienteKey(c.cliente)===_kRev || clienteKey(_cobNombreCredito(c))===_kRev));
+  if (_pendRev.length) {
+    const _totRev = _pendRev.reduce((t,c) => t + cobranzaSaldo(c), 0);
+    _info('«' + cliente + '» tiene saldo pendiente en Cobranza (' + _pendRev.length + ' registro' + (_pendRev.length>1?'s':'') + ', $' + fmt(_totRev) + '). No se puede revocar el crédito hasta que liquide.', '⚠️ Saldo pendiente');
+    return;
+  }
   _confirm('¿Revocar el crédito autorizado de "' + cliente + '"?\n\nLa próxima vez que se le quiera otorgar crédito, se volverá a pedir usuario y contraseña de un administrador.', () => { revocarCreditoCliente(cliente); save('gp_clientesCredito', db.clientesCredito); fsWriteCollection('clientesCredito', db.clientesCredito).catch(e => console.warn('[credito] Error Firestore:', e)); renderCobranza(); }, null, {ok:'Revocar'});
 }
 window['revocarCreditoClienteUI'] = revocarCreditoClienteUI;

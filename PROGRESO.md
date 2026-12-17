@@ -218,3 +218,8 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Plazo: solo admin y solo si hay pedido activo en Cobranza; se guarda como "N dias" en ese registro; la fecha limite se recalcula sola (`_fechaLimiteCobranza` = fecha del registro + dias). Los recordatorios de cobro (recFecha) no se mueven.
 - Tarjeta roja (sin ficha ni pedido activo): admin -> al Guardar pregunta si crea ficha minima (nombre = nombre del credito, sin celular/correo normales para no fusionarse con pedidos, `fichaCredito:true`, datos en creditoEncargado/Tel/Correo); secretaria/auxiliar -> aviso "pidele al administrador".
 - Pendiente (pedido por Israel, no hecho): revocar credito con saldo pendiente debe bloquearse y quedar "baja automatica al pagarse". Requiere guardar una marca de baja pendiente y un gancho al liquidarse el saldo; falta analizar.
+
+## 17-dic-2026 (v399)
+- Revocar crédito: si el cliente tiene saldo pendiente en Cobranza (registros no archivados con saldo > 0), avisa "tiene saldo pendiente" y no deja revocar. Sin saldo revoca como antes.
+- Pestaña "Créditos" renombrada a "Directorio crédito".
+- Pendiente (no hecho, por decisión): baja automática al liquidar.
