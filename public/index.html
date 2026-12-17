@@ -17188,6 +17188,7 @@ function renderCobranza() {
         if(!credLista.length) return '<div class="td-empty" style="padding:16px">Sin clientes con crédito autorizado.</div>';
         const _infos=credLista.map(n=>[n,_cobCredInfo(n)]);
         const _nSin=_infos.filter(([n,i])=>i.sinLugar).length;
+        const _esAdm=can(['admin']);
         const _fld=(ic,v,ph)=>'<div style="display:flex;align-items:center;gap:8px;font-size:0.85rem;padding:2px 0"><span aria-hidden="true">'+ic+'</span>'+(v?'<span>'+esc(v)+'</span>':'<span style="color:#94a3b8">'+ph+'</span>')+'</div>';
         const _cards=_infos.map(([nombre,i])=>{
           const rojo=i.sinLugar;
@@ -17196,12 +17197,15 @@ function renderCobranza() {
           const editando=window._cobEditando===nombre;
           let h='<div style="background:var(--card,#fff);border:'+(rojo?'1.5px solid #dc2626':'1px solid var(--border,#e2e8f0)')+';border-radius:12px;padding:12px 14px">';
           h+='<div style="margin-bottom:8px"><strong style="font-size:0.92rem;line-height:1.3">'+esc(nombre)+'</strong>'+(i.emp?'<div style="font-size:0.78rem;color:#64748b">🏢 '+esc(i.emp)+'</div>':'')+'</div>';
-          if(rojo) h+='<div style="background:#fee2e2;color:#b91c1c;border-radius:8px;padding:7px 10px;font-size:0.8rem;margin-bottom:8px">⚠️ Sin ficha en el Directorio ni pedido activo: aquí no se pueden guardar datos. Da de alta al cliente en el Directorio con este mismo nombre.</div>';
+          if(rojo) h+='<div style="background:#fee2e2;color:#b91c1c;border-radius:8px;padding:7px 10px;font-size:0.8rem;margin-bottom:8px">⚠️ Sin ficha en el Directorio ni pedido activo. '+(_esAdm?'Al darle Guardar se te preguntará si se crea la ficha con este nombre.':'Aquí no se pueden guardar datos: pídele al administrador que la cree.')+'</div>';
           if(editando){
             h+='<div style="display:flex;flex-direction:column;gap:6px">'
+              +(_esAdm?'<label style="font-size:0.72rem;color:#64748b;margin:0">Nombre de la empresa</label><input id="cred-nom-'+nid+'" type="text" class="form-control" value="'+esc(nombre)+'" placeholder="Nombre de la empresa"/>':'')
               +'<input id="cred-enc-'+nid+'" type="text" class="form-control" value="'+esc(i.encargado)+'" placeholder="Encargado de pago"/>'
               +'<input id="cred-tel-'+nid+'" type="text" class="form-control" value="'+esc(i.tel)+'" placeholder="Teléfono"/>'
-              +'<input id="cred-cor-'+nid+'" type="email" class="form-control" value="'+esc(i.correo)+'" placeholder="Correo"/></div>'
+              +'<input id="cred-cor-'+nid+'" type="email" class="form-control" value="'+esc(i.correo)+'" placeholder="Correo"/>'
+              +((_esAdm&&i.cobActivo)?'<label style="font-size:0.72rem;color:#64748b;margin:0">Plazo del crédito (días)</label><input id="cred-pla-'+nid+'" type="number" min="1" max="365" class="form-control" value="'+esc(i.plazoDias||'')+'" placeholder="Días"/>':'')
+              +'</div>'
               +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'
               +'<button class="btn btn-primary btn-sm" onclick="_cobGuardarCredito('+nj+')">&#x1F4BE; Guardar</button>'
               +'<button class="btn btn-outline btn-sm" onclick="_cobToggleEditar(null)">✕</button>'
@@ -17280,8 +17284,9 @@ function _cobCredInfo(nombre) {
   const tel = (cl && cl.creditoTel) || (cobActivo && cobActivo.tel) || (vtActivo && vtActivo.creditoTel) || (cl && cl.tel) || '';
   const correo = (cl && cl.creditoCorreo) || (cobActivo && cobActivo.correo) || (vtActivo && vtActivo.creditoCorreo) || (cl && cl.correo) || '';
   const plazo = (cobActivo && cobActivo.credito) || '';
+  const plazoDias = _parseDiasCredito(plazo);
   const emp = ((vtActivo && vtActivo.ctEmpresa && vtActivo.ctEmpresa!=='No aplica') ? vtActivo.ctEmpresa : '') || ((cl && cl.empresa && cl.empresa!=='No aplica') ? cl.empresa : '') || '';
-  return { cl, cobActivo, vtActivo, encargado, tel, correo, plazo, emp, sinLugar: !cl && !cobActivo };
+  return { cl, cobActivo, vtActivo, encargado, tel, correo, plazo, plazoDias, emp, sinLugar: !cl && !cobActivo };
 }
 window['_cobCredInfo'] = _cobCredInfo;
 // Re-renderiza Cobranza conservando el scroll de la lista de creditos (renderCobranza reconstruye el DOM y la lista volvia arriba)
@@ -17292,37 +17297,132 @@ function _cobRenderConScroll() {
   if (st) { const n = document.getElementById('tbl-cob-cred')?.parentElement; if (n) n.scrollTop = st; }
 }
 function _cobToggleEditar(nombre) { window._cobEditando = nombre; _cobRenderConScroll(); }
+// Guardar desde la tarjeta de credito. Admin: puede cambiar nombre de la empresa y plazo. Todos: encargado, telefono, correo.
 function _cobGuardarCredito(nombre) {
   const nid = _cobNombreId(nombre);
-  const encargado = (document.getElementById('cred-enc-'+nid)||{}).value||'';
-  const tel = (document.getElementById('cred-tel-'+nid)||{}).value||'';
-  const correo = (document.getElementById('cred-cor-'+nid)||{}).value||'';
+  const g = id => ((document.getElementById(id)||{}).value||'');
+  const esAdm = can(['admin']);
+  const vals = { encargado: g('cred-enc-'+nid), tel: g('cred-tel-'+nid), correo: g('cred-cor-'+nid), plazo: esAdm ? g('cred-pla-'+nid).trim() : '' };
+  if (vals.plazo !== '') {
+    const d = parseInt(vals.plazo, 10);
+    if (!/^\d+$/.test(vals.plazo) || !(d >= 1 && d <= 365)) { _info('El plazo debe ser un número de días entre 1 y 365.', '⚠️ Plazo no válido'); return; }
+  }
+  const nuevoNombre = esAdm ? g('cred-nom-'+nid).trim() : '';
+  if (nuevoNombre && clienteKey(nuevoNombre) !== clienteKey(nombre)) {
+    _cobRenombrarCredito(nombre, nuevoNombre, nom2 => _cobGuardarCreditoDatos(nom2, vals));
+    return;
+  }
+  _cobGuardarCreditoDatos(nombre, vals);
+}
+function _cobGuardarCreditoDatos(nombre, vals) {
   const inf = _cobCredInfo(nombre);
   if (!inf.cl && !inf.cobActivo) {
     window._cobEditando = null;
     _cobRenderConScroll();
-    _info('Este cliente no tiene ficha en el Directorio ni pedido activo en Cobranza, por eso no hay dónde guardar estos datos.\n\nDa de alta al cliente en el Directorio con este mismo nombre y vuelve a intentarlo.', '⚠️ No se guardó');
+    if (!can(['admin'])) {
+      _info('Este cliente no tiene ficha en el Directorio ni pedido activo en Cobranza, por eso no hay dónde guardar estos datos.\n\nPídele al administrador que cree la ficha.', '⚠️ No se guardó');
+      return;
+    }
+    _confirm('«' + nombre + '» no tiene ficha en el Directorio ni pedido activo.\n\n¿Crear la ficha con este nombre y guardar estos datos?\n\nSi el cliente ya existe en el Directorio con otro nombre, esto crearía una ficha repetida: cancela y revisa antes.', () => {
+      db.clientes = db.clientes || [];
+      db.clientes.push({
+        id: sid(), nombre: clienteKey(nombre), apellido: '', ciudad: '', estado: '', empresa: '',
+        telfijo: '', celular: '', correo: '', direccion: '', colonia: '', cp: '', rfc: '',
+        primeraCompra: '', ultimaCompra: '', totalCompras: 0,
+        fichaCredito: true,
+        creditoEncargado: vals.encargado, creditoTel: vals.tel, creditoCorreo: vals.correo
+      });
+      saveDb(['clientes']);
+      _cobAplicarDatosCredito(nombre, vals);
+    });
     return;
   }
+  _cobAplicarDatosCredito(nombre, vals);
+}
+function _cobAplicarDatosCredito(nombre, vals) {
+  const inf = _cobCredInfo(nombre);
   const cobActivo = inf.cobActivo;
   if (cobActivo) {
-    cobActivo.encargado = encargado; cobActivo.tel = tel; cobActivo.correo = correo;
+    cobActivo.encargado = vals.encargado; cobActivo.tel = vals.tel; cobActivo.correo = vals.correo;
+    if (can(['admin']) && vals.plazo !== '') {
+      const d = parseInt(vals.plazo, 10);
+      if (d !== _parseDiasCredito(cobActivo.credito)) cobActivo.credito = d + ' dias';
+    }
     saveDb(['cobranza']);
   }
   const vtActivo = inf.vtActivo;
   if (vtActivo) {
-    vtActivo.creditoEncargado = encargado; vtActivo.creditoTel = tel; vtActivo.creditoCorreo = correo;
+    vtActivo.creditoEncargado = vals.encargado; vtActivo.creditoTel = vals.tel; vtActivo.creditoCorreo = vals.correo;
     saveDb(['ventas']);
   }
   const clRec = inf.cl;
-  if(clRec){clRec.creditoEncargado=encargado;clRec.creditoTel=tel;clRec.creditoCorreo=correo;saveDb(['clientes']);}
+  if (clRec) { clRec.creditoEncargado = vals.encargado; clRec.creditoTel = vals.tel; clRec.creditoCorreo = vals.correo; saveDb(['clientes']); }
   window._cobEditando = null;
   _cobRenderConScroll();
   _toast('Datos de crédito actualizados');
 }
+// Cambiar el nombre (empresa) de un credito. Solo admin. El nombre es la llave del credito: tambien se cambia en la lista de
+// creditos y en la ficha; en los pedidos con saldo pendiente y registros de Cobranza sin pedido solo si el admin lo confirma.
+function _cobRenombrarCredito(viejo, nuevoTxt, fnListo) {
+  if (!can(['admin'])) return;
+  const oldK = clienteKey(viejo), nuevo = (nuevoTxt||'').trim(), newK = clienteKey(nuevo);
+  if (!_empresaValidaCredito(nuevo)) { _info('Escribe un nombre de empresa válido (no vale vacío, "No aplica", "Particular" ni "Público en general").', '⚠️ Nombre no válido'); return; }
+  if ((db.clientesCredito||[]).includes(newK)) { _info('Ya existe un crédito con el nombre «' + nuevo + '». No se cambió nada.', '⚠️ No se pudo cambiar'); return; }
+  const saldoDe = vt => vt.saldo != null ? vt.saldo : Math.max(0, (vt.total||0) - (vt.anticipo||0));
+  const ventaDe = c => c.ventaId ? (db.ventas||[]).find(v => String(v.id) === String(c.ventaId)) : (db.ventas||[]).find(v => v.folioPedido && v.folioPedido === c.pedido);
+  const vPend = (db.ventas||[]).filter(vt => vt.estado !== 'Cancelada' && !vt.archivado && clienteKey(_vtNombreCredito(vt)) === oldK && saldoDe(vt) > 0.01);
+  const cMan = (db.cobranza||[]).filter(c => !c.archivado && !ventaDe(c) && clienteKey(c.cliente) === oldK && cobranzaSaldo(c) > 0.01);
+  const aplicar = mover => {
+    closeModal();
+    try {
+      if (mover) {
+        vPend.forEach(vt => { vt.ctEmpresa = nuevo; });
+        cMan.forEach(c => { c.cliente = nuevo; });
+      }
+      let fichaCambio = false;
+      (db.clientes||[]).forEach(cl => {
+        const fn = (cl.nombre + (cl.apellido ? ' ' + cl.apellido : '')).trim();
+        if (cl.fichaCredito && clienteKey(cl.nombre) === oldK) { cl.nombre = nuevo; fichaCambio = true; }
+        else if (clienteKey(cl.empresa) === oldK || clienteKey(fn) === oldK || clienteKey(cl.nombre) === oldK) { cl.empresa = nuevo; fichaCambio = true; }
+      });
+      revocarCreditoCliente(viejo);
+      autorizarCreditoCliente(nuevo);
+      save('gp_clientesCredito', db.clientesCredito);
+      fsWriteCollection('clientesCredito', db.clientesCredito).catch(e => console.warn('[credito] Error Firestore:', e));
+      const cols = [];
+      if (mover && vPend.length) cols.push('ventas');
+      if (mover && cMan.length) cols.push('cobranza');
+      if (fichaCambio) cols.push('clientes');
+      if (cols.length) saveDb(cols);
+    } catch (e) {
+      console.error('[credito] renombrar:', e);
+      _info('No se pudo cambiar el nombre. Revisa la lista de créditos antes de volver a intentarlo.', '⚠️ Error');
+      return;
+    }
+    window._cobEditando = newK;
+    if (fnListo) fnListo(newK); else { _cobRenderConScroll(); }
+  };
+  const hay = vPend.length + cMan.length;
+  let cuerpo = '<p style="margin:0 0 10px;line-height:1.6">Se cambiará el nombre del crédito de <strong>' + esc(viejo) + '</strong> a <strong>' + esc(nuevo) + '</strong> (también en su ficha del Directorio).</p>';
+  if (hay) {
+    const lista = vPend.map(vt => vt.folioPedido || ('#' + vt.id)).concat(cMan.map(c => 'Cobranza: ' + (c.pedido || c.cliente)));
+    cuerpo += '<p style="margin:0 0 8px;line-height:1.6">Hay <strong>' + hay + '</strong> pedido(s) o registro(s) de Cobranza pendientes de pago con el nombre anterior:<br><span style="font-size:0.85rem;color:#64748b">' + esc(lista.join(', ')) + '</span></p>'
+      + '<p style="margin:0 0 8px;line-height:1.6"><strong>¿Desea mover también este nombre en esos pedidos?</strong></p>'
+      + '<p style="margin:0;font-size:0.82rem;color:#b45309">Si elige "No", esos pedidos conservan el nombre anterior y dejarán de contar como crédito.</p>';
+  }
+  const botones = hay
+    ? [ { label:'Sí, moverlo también', cls:'btn-primary', action: () => aplicar(true) },
+        { label:'No, solo el crédito', cls:'btn-secondary', action: () => aplicar(false) },
+        { label:'Cancelar', cls:'btn-secondary', action: closeModal } ]
+    : [ { label:'Cambiar nombre', cls:'btn-primary', action: () => aplicar(false) },
+        { label:'Cancelar', cls:'btn-secondary', action: closeModal } ];
+  showModal('Cambiar nombre del crédito', cuerpo, botones);
+}
 window['_cobNombreId']       = _cobNombreId;
 window['_cobToggleEditar']   = _cobToggleEditar;
 window['_cobGuardarCredito'] = _cobGuardarCredito;
+window['_cobGuardarCreditoDatos'] = _cobGuardarCreditoDatos;
+window['_cobRenombrarCredito'] = _cobRenombrarCredito;
 // Buscador de clientes con credito: espera a que dejes de escribir, repinta conservando el scroll y devuelve el foco al campo
 function _cobCredBuscar(val) {
   window._cobCredBusqueda = val;
