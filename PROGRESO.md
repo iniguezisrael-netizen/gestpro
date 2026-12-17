@@ -242,3 +242,10 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 
 ## 17-dic-2026 (v405)
 - Directorio crédito: botones Ver datos / Editar / Revocar aún más compactos (21 px de alto, letra 0.6875rem, gap 3 px). Elegido por Israel viendo la maqueta. Solo presentación.
+
+## 2026-12-17 · v406 — Facturas CFDI: lector de XML acepta formato 3.2
+- Causa confirmada: los XML CFDI 3.2 (2013–2017) traen atributos en minúscula (rfc, nombre, serie…); `parsearCfdi` solo leía `Rfc`, `Nombre`… y devolvía todo vacío. Luego el PDF rellenaba los vacíos y su lector cruzaba emisor/receptor (columnas) → RFC del emisor como receptor en ~2,393 facturas (2013–2017). Desde 2018 ninguna afectada.
+- Cambio (1 línea en `parsearCfdi`): `attr` prueba también el nombre con minúscula inicial solo si el de mayúscula viene vacío. 3.3, 4.0 y pagos quedan idénticos (probado con el código real y con 31 XML reales de todos los años: 11 de 3.2 cambian, 20 de 3.3/4.0 → NINGUNO).
+- Solo afecta XML 3.2 que se suban de ahora en adelante. NO corrige las ya guardadas ni subir otra vez el XML (se marca duplicado).
+- Tipo de comprobante en 3.2 se guarda como viene (`ingreso`, no `I`): solo cambia etiqueta de la vista previa. Decidido dejarlo así.
+- Pendiente (no hecho): lector de PDF (cruce de columnas y nombres con Ñ); reparar las ~2,393 guardadas desde su XML (respaldo antes, probar con 5, solo con orden de Israel).

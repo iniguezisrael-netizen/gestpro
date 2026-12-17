@@ -16508,7 +16508,8 @@ function parsearCfdi(xmlText) {
     if (doc.querySelector('parsererror')) return null;
     // Intentar con prefijos cfdi: y sin prefijo (querySelector no acepta ':' sin escapar, usamos getElementsByTagName)
     const get = (tag) => doc.getElementsByTagName(tag)[0] || doc.getElementsByTagName(tag.replace('cfdi:',''))[0];
-    const attr = (el, a) => el?.getAttribute(a) || '';
+    // v406: CFDI 3.2 usa atributos en minúscula (rfc, nombre, serie...). Solo se usa si el de mayúscula viene vacío.
+    const attr = (el, a) => el?.getAttribute(a) || el?.getAttribute(a.charAt(0).toLowerCase() + a.slice(1)) || '';
 
     const comp = get('cfdi:Comprobante') || doc.documentElement;
     const emisor = get('cfdi:Emisor');
