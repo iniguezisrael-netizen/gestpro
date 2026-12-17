@@ -223,3 +223,6 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Revocar crédito: si el cliente tiene saldo pendiente en Cobranza (registros no archivados con saldo > 0), avisa "tiene saldo pendiente" y no deja revocar. Sin saldo revoca como antes.
 - Pestaña "Créditos" renombrada a "Directorio crédito".
 - Pendiente (no hecho, por decisión): baja automática al liquidar.
+
+## 17-dic-2026 (v400)
+- Tarjeta roja (admin): la ficha nueva ahora lleva el nombre también en "empresa" (se repite a propósito). Al renombrar el crédito, nombre y empresa de esa ficha cambian juntos.

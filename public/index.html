@@ -17326,7 +17326,7 @@ function _cobGuardarCreditoDatos(nombre, vals) {
     _confirm('«' + nombre + '» no tiene ficha en el Directorio ni pedido activo.\n\n¿Crear la ficha con este nombre y guardar estos datos?\n\nSi el cliente ya existe en el Directorio con otro nombre, esto crearía una ficha repetida: cancela y revisa antes.', () => {
       db.clientes = db.clientes || [];
       db.clientes.push({
-        id: sid(), nombre: clienteKey(nombre), apellido: '', ciudad: '', estado: '', empresa: '',
+        id: sid(), nombre: clienteKey(nombre), apellido: '', ciudad: '', estado: '', empresa: clienteKey(nombre),
         telfijo: '', celular: '', correo: '', direccion: '', colonia: '', cp: '', rfc: '',
         primeraCompra: '', ultimaCompra: '', totalCompras: 0,
         fichaCredito: true,
@@ -17382,7 +17382,7 @@ function _cobRenombrarCredito(viejo, nuevoTxt, fnListo) {
       let fichaCambio = false;
       (db.clientes||[]).forEach(cl => {
         const fn = (cl.nombre + (cl.apellido ? ' ' + cl.apellido : '')).trim();
-        if (cl.fichaCredito && clienteKey(cl.nombre) === oldK) { cl.nombre = nuevo; fichaCambio = true; }
+        if (cl.fichaCredito && clienteKey(cl.nombre) === oldK) { cl.nombre = nuevo; if (clienteKey(cl.empresa) === oldK) cl.empresa = nuevo; fichaCambio = true; }
         else if (clienteKey(cl.empresa) === oldK || clienteKey(fn) === oldK || clienteKey(cl.nombre) === oldK) { cl.empresa = nuevo; fichaCambio = true; }
       });
       revocarCreditoCliente(viejo);
