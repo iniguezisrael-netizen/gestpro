@@ -2958,6 +2958,10 @@ function _startRTDBListenerForCol(colName) {
   const ref = rtdb.ref('db/' + colName);
   const _subTime = Date.now();
   const _FLOOD_MS = 600; // ventana donde child_added es flood de existentes (ya cargados)
+  // v407: si este listener nace tras una reanudación (pausa por inactividad/pestaña oculta), los registros nuevos
+  // que el equipo no tiene NO son 'ya cargados': se aplican por la ruta normal de registro nuevo.
+  const _reanuda = (Date.now() - (window._rtdbReanudoTs || 0)) < 120000;
+  const _faltaLocal = it => !!(it && typeof it === 'object' && it.id != null && !(db[colName] || []).some(x => String(x.id) === String(it.id)));
 
   // Inicializar _serverSnapshot + _firestoreKnownIds desde datos en memoria
   // (loadFromFirebase ya los tiene; no hay que esperar al flood de child_added)
@@ -3087,7 +3091,7 @@ function _startRTDBListenerForCol(colName) {
       }
     } catch(e) {}
     // Durante ventana inicial: solo actualizar _serverSnapshot (db ya tiene datos de loadFromFirebase)
-    if (Date.now() - _subTime < _FLOOD_MS) {
+    if (Date.now() - _subTime < _FLOOD_MS && !(_reanuda && _faltaLocal(snap.val()))) {
       const item = snap.val();
       if (item && typeof item === 'object' && item.id != null) {
         window._serverSnapshot = window._serverSnapshot || {};
@@ -3682,6 +3686,7 @@ async function doLogin() {
     if (!_syncPaused || !FIREBASE_ENABLED || !firestore) return;
     if (!session || !session.rol) return;
     _syncPaused = false;
+    window._rtdbReanudoTs = Date.now(); // v407: marca reanudación (ver _startRTDBListenerForCol)
     startRealtimeSync();
     if (currentPage && _PAGE_EXTRA_COLS[currentPage]) _ensureLazyCollections(_PAGE_EXTRA_COLS[currentPage]);
     console.log('[idle] Listeners Firestore reconectados');
@@ -3720,6 +3725,7 @@ async function doLogin() {
       if (!_visPaused || !FIREBASE_ENABLED || !firestore) return;
       if (!session || !session.rol) return;
       _visPaused = false;
+      window._rtdbReanudoTs = Date.now(); // v407: marca reanudación (ver _startRTDBListenerForCol)
       startRealtimeSync();
       if (currentPage && _PAGE_EXTRA_COLS[currentPage]) _ensureLazyCollections(_PAGE_EXTRA_COLS[currentPage]);
       if (window._resetIdleTimer) window._resetIdleTimer();

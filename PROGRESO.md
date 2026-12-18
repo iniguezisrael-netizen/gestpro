@@ -249,3 +249,18 @@ index.html.bak_20261214, _b, _c, _d; tag restore/2026-12-12-pre-sombra. Recordat
 - Solo afecta XML 3.2 que se suban de ahora en adelante. NO corrige las ya guardadas ni subir otra vez el XML (se marca duplicado).
 - Tipo de comprobante en 3.2 se guarda como viene (`ingreso`, no `I`): solo cambia etiqueta de la vista previa. Decidido dejarlo así.
 - Pendiente (no hecho): lector de PDF (cruce de columnas y nombres con Ñ); reparar las ~2,393 guardadas desde su XML (respaldo antes, probar con 5, solo con orden de Israel).
+
+## 2026-12-17 — Reparación de facturas viejas (RFC receptor erróneo)
+- Causa: XML CFDI 3.2 con atributos en minúscula + PDF con columnas cruzadas; 2,396 facturas del índice tenían rfcReceptor = IIGJ341223GS1.
+- Las facturas 2013–2017 solo existen en `db/facturas_meta/<id>` (sin registro completo en RTDB ni Firestore). Se corrigió solo `receptor` y `rfcReceptor` ahí, vía multi-path update, más `db/_ver/facturas`.
+- Hecho: 2,389 corregidas por etapas (A2068; 5; 100; 100; 5×400; 179; 4 solo RFC: A2141, A2225, A2306, A2343). Cada lote descargó su archivo `restauracion_meta_*.json` (guardados por Israel).
+- Quedan 7 con el RFC de la empresa: AM338/AM413/AM416 (2022, legítimas), A503/A531/A533 (XML sin receptor, a mano), A523 (sin XML, a mano).
+- Pendiente: desplegar v406 (`_deploy_aislado_22`) para que nuevos XML 3.2 se lean bien; parser de PDF (columnas/Ñ) sin arreglar.
+
+## 2026-12-18 — v407: pedidos nuevos no llegaban tras una pausa de sincronización
+- Síntoma: la secretaria no veía el pedido 2862 (creado por admin) en Ventas y Pedidos hasta recargar.
+- Causa comprobada: el listener RTDB se pausa por inactividad (30 min) o pestaña oculta (>5 min) y al reanudar descartaba, en los primeros 0.6 s, los registros que el equipo no tenía (suponía carga inicial previa). En la consola de ella: varios ciclos `[vis]`/`[idle]` pausados→reconectados; comprobación de solo lectura: servidor tenía los 40 últimos pedidos y a su equipo le faltaba solo el 2862.
+- Cambio (3 ediciones, solo `index.html` + `sw.js`): `_resumeSync` y `_onVisChange` marcan `window._rtdbReanudoTs`; en `_startRTDBListenerForCol`, si el listener nace <120 s tras esa marca, un registro que el equipo no tiene se aplica por la ruta normal de "registro nuevo" (respeta tombstones, sin escrituras al servidor). Login y carga inicial sin cambios. Aplica a todas las colecciones regulares (no `clientesCredito`).
+- Pruebas con el código real (simulación): login idéntico a v406; reanudación agrega el faltante; tombstone no vuelve; cero escrituras al servidor.
+- Límites: no cubre registros borrados por otros durante la pausa (siguen en memoria hasta recargar). `cajas`/`materia` se guardan con `set()` de toda la colección (riesgo existente si el equipo está desactualizado; este cambio lo reduce).
+- Pendiente: desplegar v407 (incluye v406). Revisar en el equipo de la secretaria tras el despliegue.
